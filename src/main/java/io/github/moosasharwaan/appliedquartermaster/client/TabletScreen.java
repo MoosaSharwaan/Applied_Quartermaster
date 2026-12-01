@@ -41,44 +41,55 @@ import java.util.Locale;
  */
 public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
 
-    // ---------------------------------------------------------------- palette (AE2 Wireless Terminal)
-    private static final int CASE_OUTLINE = 0xFF2B2B2B;
-    private static final int FRAME = 0xFF4D4D67;
-    private static final int FACE = 0xFFCBCCD4;
-    private static final int LIGHT = 0xFFF2F2F2;
-    private static final int SHADOW = 0xFF878FA5;
-    private static final int SHADOW_2 = 0xFF9A9FB4;
-    private static final int SLOT = 0xFFADB0C4;
-    private static final int SLOT_DARK = 0xFF696D88;
-    private static final int RAISED = 0xFFD6D7DF;
-    private static final int POCKETS = 0xFFC0C2CE;
-    private static final int PURPLE = 0xFF5A479E;
-    private static final int PURPLE_LIGHT = 0xFF915DCD;
-    private static final int PURPLE_DARK = 0xFF2F2560;
-    private static final int SELECT = 0xFFCDBFF0;
-    private static final int TEXT = 0xFF413F54;
-    private static final int TEXT_STRONG = 0xFF2F2D40;
-    private static final int TEXT_DIM = 0xFF55526D;
-    private static final int TEXT_ON_PURPLE = 0xFFF2F2F2;
-    private static final int GREEN_TEXT = 0xFF1F7A33;
-    private static final int RED_TEXT = 0xFFA52A24;
-    private static final int LIGHT_GREEN = 0xFF3FC95A;
-    private static final int LIGHT_RED = 0xFFD8302A;
-    private static final int SIGNAL_ON = 0xFF7DFF8A;
-    private static final int SIGNAL_OFF = 0xFF7C6CB8;
-    private static final int SWITCH_ON = 0xFF3FAE55;
+    // ---------------------------------------------------------------- palette (sky stone and fluix, dark)
+    private static final int CASE_OUTLINE = 0xFF0C0B12;
+    private static final int FRAME = 0xFF0C0B12;
+    private static final int FACE = 0xFF262531;
+    private static final int BUTTON = 0xFF3A3948;
+    private static final int BUTTON_HOVER = 0xFF45435A;
+    private static final int LIGHT = 0xFF55546A;
+    private static final int SHADOW = 0xFF1C1B25;
+    private static final int SHADOW_2 = 0xFF3A3948;
+    private static final int SLOT = 0xFF1C1B25;
+    private static final int SLOT_DARK = 0xFF0C0B12;
+    private static final int RAISED = 0xFF302F3D;
+    private static final int POCKETS = 0xFF22212C;
+    private static final int STRIP = 0xFF22212C;
+    private static final int PURPLE = 0xFF4B3F7A;
+    private static final int PURPLE_LIGHT = 0xFFA37CFF;
+    private static final int PURPLE_DARK = 0xFF2B2245;
+    private static final int SELECT = 0xFF3A3456;
+    private static final int TEXT = 0xFFEEF3FF;
+    private static final int TEXT_STRONG = 0xFFFFFFFF;
+    private static final int TEXT_DIM = 0xFFB8BDD6;
+    private static final int TEXT_ON_PURPLE = 0xFFFFFFFF;
+    private static final int GREEN_TEXT = 0xFF8FE3AC;
+    private static final int RED_TEXT = 0xFFFF9A90;
+    private static final int AMBER = 0xFFFFB547;
+    private static final int AMBER_TEXT = 0xFFFFC978;
+    private static final int LIGHT_GREEN = 0xFF5FD38A;
+    private static final int LIGHT_RED = 0xFFFF5D5D;
+    private static final int FAULT_RED = 0xFFD8392F;
+    private static final int OFF_GREY = 0xFF8D8AA6;
+    private static final int SIGNAL_ON = 0xFF5FD38A;
+    private static final int SIGNAL_OFF = 0xFF55546A;
+    private static final int SWITCH_ON = 0xFF2F6B45;
+    private static final int STORAGE_CYAN = 0xFF7FD8FF;
+    private static final int ENERGY_YELLOW = 0xFFFFD35A;
     private static final int GOLD = 0xFFD9B44A;
     private static final int GOLD_DARK = 0xFF8A5E12;
-    private static final int HOVER = 0x50FFFFFF;
+    private static final int HOVER = 0x30FFFFFF;
     private static final int HINT = 0xFF7FD7FF;
+    /** AE2's smooth sky stone, tiled as the tablet's frame. */
+    private static final net.minecraft.resources.Identifier SKY_STONE =
+            net.minecraft.resources.Identifier.fromNamespaceAndPath("ae2", "textures/block/smooth_sky_stone_block.png");
 
     // ---------------------------------------------------------------- geometry (GUI pixels)
-    private static final int BEZEL_X = 12;
-    private static final int BEZEL_Y = 10;
-    private static final int STATUS_H = 11;
+    private static final int BEZEL_X = 6;
+    private static final int BEZEL_Y = 6;
+    private static final int STATUS_H = 14;
     private static final int APPBAR_H = 20;
-    private static final int DOCK_H = 26;
-    private static final int POCKETS_W = 174;
+    private static final int DOCK_H = 24;
     private static final int SCROLL_W = 8;
     private static final int TOOL = 14;
     private static final int SEARCH_W = 76;
@@ -143,7 +154,7 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
         search.setBordered(false);
         search.setMaxLength(50);
         search.setTextColor(0xFFFFFFFF);
-        search.setHint(Component.translatable("gui.appliedquartermaster.tablet.search").withColor(0xFFECEEF4));
+        search.setHint(Component.translatable("gui.appliedquartermaster.tablet.search").withColor(0xFFA9AEC8));
         search.setResponder(text -> scroll = 0);
         addRenderableWidget(search);
         rename = new EditBox(font, 0, 0, 150, 12, Component.translatable("gui.appliedquartermaster.automation.rename"));
@@ -253,11 +264,32 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
     }
 
     private int bodyH() {
-        return sh() - STATUS_H - APPBAR_H - DOCK_H;
+        return sh() - STATUS_H - APPBAR_H - DOCK_H - (hasPockets() ? pocketsH() : 0);
+    }
+
+    /** Pockets: a strip above the dock with the hotbar; "Show all" opens the whole inventory. */
+    private static final int POCKETS_STRIP = 22;
+    private boolean pocketsExpanded;
+
+    private int pocketsH() {
+        return pocketsExpanded ? POCKETS_STRIP + 3 * 18 + 2 : POCKETS_STRIP;
+    }
+
+    private int pocketsY() {
+        return dockY() - 2 - pocketsH();
     }
 
     private int pocketsX() {
-        return sx() + sw() - POCKETS_W;
+        return sx() + 52;
+    }
+
+    private int pocketsToggleW() {
+        return font.width(Component.translatable(pocketsExpanded ? "gui.appliedquartermaster.pockets.hide"
+                : "gui.appliedquartermaster.pockets.show_all")) + 10;
+    }
+
+    private int pocketsToggleX() {
+        return sx() + sw() - 5 - pocketsToggleW();
     }
 
     private int contentX() {
@@ -265,7 +297,7 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
     }
 
     private int contentW() {
-        return (hasPockets() ? pocketsX() - 4 : sx() + sw() - 5) - contentX();
+        return sx() + sw() - 5 - contentX();
     }
 
     private int gridX() {
@@ -319,20 +351,20 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
             slot.x = contentX() + 5 + i * 20;
             slot.y = upgradesY() + 1;
         }
-        // Pockets: the player inventory, right-hand pane.
-        int px = pocketsX() + (POCKETS_W - 162) / 2 + 1;
-        int py = bodyY() + 15;
+        // Pockets: the hotbar in a strip above the dock; the rest of the inventory only when expanded.
+        int px = pocketsX();
+        int top = pocketsY() + 3;
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 9; col++) {
                 var slot = menu.slots.get(TabletMenu.FIRST_PLAYER_SLOT + row * 9 + col);
-                slot.x = px + col * 18;
-                slot.y = py + row * 18;
+                slot.x = pocketsExpanded ? px + col * 18 : -10000;
+                slot.y = top + row * 18;
             }
         }
         for (int col = 0; col < 9; col++) {
             var slot = menu.slots.get(TabletMenu.FIRST_PLAYER_SLOT + 27 + col);
             slot.x = px + col * 18;
-            slot.y = py + 58;
+            slot.y = pocketsExpanded ? top + 3 * 18 + 2 : top;
         }
         if (search != null) {
             search.visible = hasGrid();
@@ -372,17 +404,9 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
         return list;
     }
 
-    /** Apps for the dock: the same order, only those that can be used now, without Settings. */
+    /** Apps for the dock: the same apps in the same order as the home screen, so each number key always opens the same app. */
     private List<App> dockApps() {
-        var list = new ArrayList<App>();
-        for (var app : homeApps()) {
-            if (app.module() >= 0 || isOpen(app) || (app.page() >= 0 && menu.isPageUnlocked(app.page()))) {
-                if (app.page() != TabletMenu.PAGE_MODULES || isOpen(app)) {
-                    list.add(app);
-                }
-            }
-        }
-        return list;
+        return homeApps();
     }
 
     private boolean isOpen(App app) {
@@ -568,13 +592,13 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
         int my = mouseY - y;
 
         drawCasing(g, x, y, mx, my);
-        drawStatusBar(g, x, y);
+        drawStatusBar(g, x, y, mx, my);
         if (isHome()) {
             drawHome(g, x, y, mx, my);
         } else {
             drawAppBar(g, x, y, mx, my);
             if (hasPockets()) {
-                drawPockets(g, x, y);
+                drawPockets(g, x, y, mx, my);
             }
             String message = statusMessage();
             if (isSettings()) {
@@ -594,67 +618,173 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
         drawDock(g, x, y, mx, my);
     }
 
-    /** The tablet body: stepped corners, bevelled casing, power light, camera, home button and screen frame. */
+    @Override
+    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(g, mouseX, mouseY, partialTick);
+        if (alertsOpen) {
+            // Above the slots and items of the page.
+            g.nextStratum();
+            drawAlerts(g, leftPos, topPos, mouseX - leftPos, mouseY - topPos);
+        }
+        if (!menu.getCarried().isEmpty()) {
+            return;
+        }
+        int mx = mouseX - leftPos;
+        int my = mouseY - topPos;
+        var tooltip = alertsOpen ? null : tooltipAt(mx, my);
+        if (tooltip != null) {
+            g.setComponentTooltipForNextFrame(font, tooltip, mouseX, mouseY);
+        }
+    }
+
+    /** The frame: AE2's sky stone around a dark panel, outlined like any Minecraft window. */
     private void drawCasing(GuiGraphicsExtractor g, int x, int y, int mx, int my) {
-        // Outline with stepped (pixel-rounded) corners.
-        g.fill(x + 3, y, x + cw - 3, y + ch, CASE_OUTLINE);
-        g.fill(x, y + 3, x + cw, y + ch - 3, CASE_OUTLINE);
-        g.fill(x + 1, y + 1, x + cw - 1, y + ch - 1, CASE_OUTLINE);
-        // Body.
-        g.fill(x + 3, y + 1, x + cw - 3, y + ch - 1, FACE);
-        g.fill(x + 1, y + 3, x + cw - 1, y + ch - 3, FACE);
-        g.fill(x + 2, y + 2, x + cw - 2, y + ch - 2, FACE);
-        // Bevels: light top/left, shadow bottom/right.
-        g.fill(x + 3, y + 1, x + cw - 3, y + 2, LIGHT);
-        g.fill(x + 1, y + 3, x + 2, y + ch - 3, LIGHT);
-        g.fill(x + 3, y + ch - 2, x + cw - 3, y + ch - 1, SHADOW);
-        g.fill(x + cw - 2, y + 3, x + cw - 1, y + ch - 3, SHADOW);
-        // Power light: green when the network is reached, red otherwise.
-        boolean ok = menu.getStatus() == TabletNetwork.OK;
-        g.fill(x + 7, y + 4, x + 11, y + 8, CASE_OUTLINE);
-        g.fill(x + 8, y + 5, x + 10, y + 7, ok ? 0xFF00FF00 : 0xFFFF3B30);
-        // Camera.
-        g.fill(x + cw / 2 - 2, y + 3, x + cw / 2 + 2, y + 7, 0xFF17171A);
-        g.fill(x + cw / 2 - 1, y + 4, x + cw / 2, y + 5, 0xFF1E5F6B);
-        // Home button on the right bezel.
-        int hx = cw - BEZEL_X + 2;
-        int hy = ch / 2 - 4;
-        boolean hover = inside(mx, my, hx - 1, hy - 1, 10, 10);
-        g.fill(x + hx, y + hy, x + hx + 8, y + hy + 8, hover ? PURPLE : FRAME);
-        g.fill(x + hx + 2, y + hy + 2, x + hx + 6, y + hy + 6, hover ? SELECT : SLOT);
-        // Screen.
-        g.fill(x + sx() - 2, y + sy() - 2, x + sx() + sw() + 2, y + sy() + sh() + 2, FRAME);
+        g.fill(x, y, x + cw, y + ch, CASE_OUTLINE);
+        for (int ty = 1; ty < ch - 1; ty += 16) {
+            for (int tx = 1; tx < cw - 1; tx += 16) {
+                int w = Math.min(16, cw - 1 - tx);
+                int h = Math.min(16, ch - 1 - ty);
+                g.blit(RenderPipelines.GUI_TEXTURED, SKY_STONE, x + tx, y + ty, 0f, 0f, w, h, 16, 16);
+            }
+        }
+        g.fill(x + sx() - 1, y + sy() - 1, x + sx() + sw() + 1, y + sy() + sh() + 1, CASE_OUTLINE);
         g.fill(x + sx(), y + sy(), x + sx() + sw(), y + sy() + sh(), FACE);
     }
 
-    private void drawStatusBar(GuiGraphicsExtractor g, int x, int y) {
+    // ---------------------------------------------------------------- status strip and alerts
+
+    private static final int BELL_W = 14;
+    private boolean alertsOpen;
+
+    /** Opens or closes the alerts list (also used by the development self-test). */
+    void showAlerts(boolean open) {
+        alertsOpen = open && menu.getStatus() == TabletNetwork.OK;
+    }
+
+    private List<NetworkStatsPayload.Alert> alerts() {
+        var stats = menu.getStats();
+        return stats == null || menu.getStatus() != TabletNetwork.OK ? List.of() : stats.alerts();
+    }
+
+    /** Left edge of the bell in the status strip (screen-relative). */
+    private int bellX() {
+        String clock = clockText(true);
+        double level = batteryLevel();
+        String pct = level < 0 ? "-" : Math.round(level * 100) + "%";
+        int right = sx() + sw() - 4 - 13 - 3 - (int) (font.width(pct) * SMALL) - 8 - (int) (font.width(clock) * SMALL) - 8;
+        return right - BELL_W - 8;
+    }
+
+    private int bellY() {
+        return sy() + 1;
+    }
+
+    private void drawStatusBar(GuiGraphicsExtractor g, int x, int y, int mx, int my) {
         int bx = x + sx();
         int by = y + sy();
-        g.fill(bx, by, bx + sw(), by + STATUS_H, PURPLE);
-        g.fill(bx, by + STATUS_H - 1, bx + sw(), by + STATUS_H, TEXT);
-        // Signal bars.
+        g.fill(bx, by, bx + sw(), by + STATUS_H, STRIP);
+        g.fill(bx, by + STATUS_H - 1, bx + sw(), by + STATUS_H, SHADOW_2);
         boolean ok = menu.getStatus() == TabletNetwork.OK;
         for (int i = 0; i < 4; i++) {
             int h = 2 + i * 2;
-            g.fill(bx + 4 + i * 3, by + 9 - h, bx + 6 + i * 3, by + 9, ok && i < 3 ? SIGNAL_ON : SIGNAL_OFF);
+            g.fill(bx + 5 + i * 3, by + 11 - h, bx + 7 + i * 3, by + 11, ok && i < 3 ? SIGNAL_ON : SIGNAL_OFF);
         }
         var left = Component.translatable(ok ? "gui.appliedquartermaster.status.connected" : "gui.appliedquartermaster.status.no_network");
-        small(g, left.getString(), bx + 18, by + 3, ok ? TEXT_ON_PURPLE : 0xFFFFD0CC);
-        // Game day and time.
-        String clock = clockText(true);
-        small(g, clock, bx + sw() / 2 - (int) (font.width(clock) * SMALL / 2), by + 3, TEXT_ON_PURPLE);
-        // Battery of the first terminal module.
+        small(g, left.getString(), bx + 20, by + 5, ok ? TEXT : RED_TEXT);
+        // Battery, then the clock, then the bell (right to left).
         double level = batteryLevel();
-        int ix = bx + sw() - 16;
-        g.fill(ix, by + 3, ix + 11, by + 8, TEXT_ON_PURPLE);
-        g.fill(ix + 1, by + 4, ix + 10, by + 7, PURPLE);
-        g.fill(ix + 11, by + 4, ix + 12, by + 7, TEXT_ON_PURPLE);
+        int ix = bx + sw() - 4 - 13;
+        g.fill(ix, by + 4, ix + 11, by + 10, TEXT_DIM);
+        g.fill(ix + 1, by + 5, ix + 10, by + 9, STRIP);
+        g.fill(ix + 11, by + 5, ix + 12, by + 9, TEXT_DIM);
         if (level > 0) {
             int w = (int) Math.round(9 * level);
-            g.fill(ix + 1, by + 4, ix + 1 + w, by + 7, level > 0.15 ? LIGHT_GREEN : LIGHT_RED);
+            g.fill(ix + 1, by + 5, ix + 1 + w, by + 9, level > 0.15 ? LIGHT_GREEN : LIGHT_RED);
         }
         String pct = level < 0 ? "-" : Math.round(level * 100) + "%";
-        small(g, pct, ix - 3 - (int) (font.width(pct) * SMALL), by + 3, TEXT_ON_PURPLE);
+        int pw = (int) (font.width(pct) * SMALL);
+        small(g, pct, ix - 3 - pw, by + 5, TEXT_DIM);
+        String clock = clockText(true);
+        int cwid = (int) (font.width(clock) * SMALL);
+        small(g, clock, ix - 3 - pw - 8 - cwid, by + 5, TEXT_DIM);
+        if (ok) {
+            int bellX = bellX();
+            boolean hover = inside(mx, my, bellX, bellY(), BELL_W, STATUS_H - 2);
+            raised(g, x + bellX, y + bellY(), BELL_W, STATUS_H - 2, alertsOpen ? PURPLE : hover ? BUTTON_HOVER : BUTTON);
+            pixels(g, BELL_ICON, x + bellX + 3, y + bellY() + 2, TEXT);
+            int count = alerts().size();
+            if (count > 0) {
+                String n = String.valueOf(Math.min(9, count));
+                int bw = font.width(n) + 4;
+                int badgeX = x + bellX + BELL_W - 4;
+                g.fill(badgeX - 1, y + bellY() - 2, badgeX + bw + 1, y + bellY() + 8, CASE_OUTLINE);
+                g.fill(badgeX, y + bellY() - 1, badgeX + bw, y + bellY() + 7, FAULT_RED);
+                small(g, n, badgeX + 2, y + bellY() + 1, TEXT_STRONG);
+            }
+        }
+    }
+
+    private static final int POP_W = 210;
+    private static final int POP_ROW = 22;
+
+    private int popX() {
+        return Math.max(sx() + 4, Math.min(sx() + sw() - 4 - POP_W, bellX() + BELL_W - POP_W + 20));
+    }
+
+    private int popY() {
+        return sy() + STATUS_H + 2;
+    }
+
+    private int popH() {
+        return 16 + Math.max(1, Math.min(6, alerts().size())) * POP_ROW + 4;
+    }
+
+    /** The open alerts list, under the bell. Drawn last, above everything else. */
+    private void drawAlerts(GuiGraphicsExtractor g, int x, int y, int mx, int my) {
+        var list = alerts();
+        int px = x + popX();
+        int py = y + popY();
+        int h = popH();
+        g.fill(px - 1, py - 1, px + POP_W + 1, py + h + 1, CASE_OUTLINE);
+        g.fill(px, py, px + POP_W, py + h, RAISED);
+        g.fill(px + 2, py + h + 1, px + POP_W + 2, py + h + 3, 0x66000000);
+        g.text(font, Component.translatable("gui.appliedquartermaster.alert.title"), px + 6, py + 4, TEXT_STRONG, false);
+        if (list.isEmpty()) {
+            statusIcon(g, px + 6, py + 19, 0);
+            small(g, Component.translatable("gui.appliedquartermaster.alert.none").getString(), px + 17, py + 20, TEXT_DIM);
+            return;
+        }
+        for (int i = 0; i < Math.min(6, list.size()); i++) {
+            var a = list.get(i);
+            int ry = py + 16 + i * POP_ROW;
+            boolean hover = inside(mx, my, popX(), popY() + 16 + i * POP_ROW, POP_W, POP_ROW);
+            if (hover) {
+                g.fill(px + 2, ry, px + POP_W - 2, ry + POP_ROW - 1, SELECT);
+            }
+            if (i > 0) {
+                g.fill(px + 4, ry - 1, px + POP_W - 4, ry, SHADOW_2);
+            }
+            if (!a.icon().isEmpty()) {
+                g.item(a.icon(), px + 4, ry + 3);
+                statusIcon(g, px + 15, ry + 13, a.level() == NetworkStatsPayload.FAULT ? 2 : 3);
+            } else {
+                statusIcon(g, px + 8, ry + 7, a.level() == NetworkStatsPayload.FAULT ? 2 : 3);
+            }
+            Object[] args = a.args().toArray();
+            String title = Component.translatable(a.key(), args).getString();
+            String detail = Component.translatable(a.key() + ".detail", args).getString();
+            g.text(font, shortName(title, POP_W - 30), px + 24, ry + 3, a.level() == NetworkStatsPayload.FAULT ? RED_TEXT : AMBER_TEXT, false);
+            smallClipped(g, detail, px + 24, ry + 13, POP_W - 30, TEXT_DIM);
+        }
+    }
+
+    /** Index of the alert row under the mouse, -2 inside the list but not on a row, -1 outside. */
+    private int alertAt(int mx, int my) {
+        if (!inside(mx, my, popX(), popY(), POP_W, popH())) {
+            return -1;
+        }
+        int row = (my - popY() - 16) / POP_ROW;
+        return my >= popY() + 16 && row < Math.min(6, alerts().size()) ? row : -2;
     }
 
     /** "Day 14 · 07:40" from the overworld clock (morning starts at 06:00). */
@@ -819,7 +949,7 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
     }
 
     private int dockY() {
-        return sy() + sh() - DOCK_H + 3;
+        return sy() + sh() - DOCK_H + 2;
     }
 
     private int dockX(int count) {
@@ -827,32 +957,60 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
         return sx() + (sw() - w) / 2;
     }
 
+    /** The app bar along the bottom: Home, then every app with its number key. The same on every page. */
     private void drawDock(GuiGraphicsExtractor g, int x, int y, int mx, int my) {
         var apps = dockApps();
         int dx = dockX(apps.size());
         int dy = dockY();
-        int w = (apps.size() + 1) * 22 + 6;
-        g.fill(x + sx(), y + dy - 3, x + sx() + sw(), y + dy - 2, SHADOW_2);
-        raised(g, x + dx, y + dy, w, 22, FACE);
+        g.fill(x + sx(), y + dy - 2, x + sx() + sw(), y + sy() + sh(), STRIP);
+        g.fill(x + sx(), y + dy - 2, x + sx() + sw(), y + dy - 1, SHADOW_2);
         int pinned = menu.getDefaultTab();
         for (int i = -1; i < apps.size(); i++) {
             int ix = dx + 4 + (i + 1) * 22;
-            boolean hover = inside(mx, my, ix, dy + 2, 18, 18);
+            boolean hover = inside(mx, my, ix, dy + 1, 20, 18);
             boolean current = i < 0 ? isHome() : isOpen(apps.get(i));
-            inset(g, x + ix, y + dy + 2, 18, 18, current ? SELECT : hover ? 0xFFBEC1D2 : SLOT);
+            int face = current ? PURPLE : hover ? BUTTON_HOVER : RAISED;
+            g.fill(x + ix, y + dy + 1, x + ix + 20, y + dy + 19, face);
             if (current) {
-                g.outline(x + ix, y + dy + 2, 18, 18, PURPLE);
+                g.outline(x + ix, y + dy + 1, 20, 18, PURPLE_LIGHT);
             }
             if (i < 0) {
-                pixels(g, HOME_ICON, x + ix + 4, y + dy + 6, FRAME);
+                pixels(g, HOME_ICON, x + ix + 7, y + dy + 6, TEXT);
+                continue;
+            }
+            var app = apps.get(i);
+            if (app.page() == TabletMenu.PAGE_MODULES && app.module() < 0) {
+                pixels(g, GEAR, x + ix + 6, y + dy + 6, TEXT);
             } else {
-                g.item(appIcon(apps.get(i)), x + ix + 1, y + dy + 3);
-                if (apps.get(i).pinValue() == pinned) {
-                    g.fill(x + ix + 13, y + dy + 2, x + ix + 18, y + dy + 7, GOLD_DARK);
-                    g.fill(x + ix + 14, y + dy + 3, x + ix + 17, y + dy + 6, GOLD);
+                g.item(appIcon(app), x + ix + 2, y + dy + 2);
+            }
+            if (isLocked(app)) {
+                g.fill(x + ix, y + dy + 1, x + ix + 20, y + dy + 19, 0x99262531);
+            }
+            if (app.pinValue() == pinned && app.pinnable()) {
+                g.fill(x + ix + 2, y + dy + 17, x + ix + 18, y + dy + 19, PURPLE_LIGHT);
+            }
+            if (app.module() < 0 && app.page() == TabletMenu.PAGE_DEVICES) {
+                int faults = faultCount();
+                if (faults > 0) {
+                    String n = String.valueOf(Math.min(9, faults));
+                    g.fill(x + ix + 14, y + dy - 1, x + ix + 22, y + dy + 7, CASE_OUTLINE);
+                    g.fill(x + ix + 15, y + dy, x + ix + 21, y + dy + 6, FAULT_RED);
+                    small(g, n, x + ix + 16, y + dy + 1, TEXT_STRONG);
                 }
             }
         }
+    }
+
+    /** Devices without a channel or power, from the alerts. */
+    private int faultCount() {
+        int n = 0;
+        for (var a : alerts()) {
+            if (a.level() == NetworkStatsPayload.FAULT && a.target() == TabletMenu.PAGE_DEVICES) {
+                n++;
+            }
+        }
+        return n;
     }
 
     /** Which dock entry is under the mouse: -1 home, an app index, or {@link Integer#MIN_VALUE}. */
@@ -860,40 +1018,66 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
         var apps = dockApps();
         int dx = dockX(apps.size());
         for (int i = -1; i < apps.size(); i++) {
-            if (inside(mx, my, dx + 4 + (i + 1) * 22, dockY() + 2, 18, 18)) {
+            if (inside(mx, my, dx + 4 + (i + 1) * 22, dockY() + 1, 20, 18)) {
                 return i;
             }
         }
         return Integer.MIN_VALUE;
     }
 
-    private void drawPockets(GuiGraphicsExtractor g, int x, int y) {
-        int px = x + pocketsX();
-        int py = y + bodyY();
-        g.fill(px, py, px + POCKETS_W, py + bodyH(), POCKETS);
-        g.fill(px, py, px + 1, py + bodyH(), SHADOW_2);
-        g.text(font, Component.translatable("gui.appliedquartermaster.pockets"), px + 7, py + 4, TEXT, false);
+    private void drawPockets(GuiGraphicsExtractor g, int x, int y, int mx, int my) {
+        int py = y + pocketsY();
+        g.fill(x + sx(), py, x + sx() + sw(), py + pocketsH(), POCKETS);
+        g.fill(x + sx(), py, x + sx() + sw(), py + 1, SHADOW_2);
+        g.text(font, Component.translatable("gui.appliedquartermaster.pockets"), x + sx() + 6, py + pocketsH() - 15, TEXT, false);
         int tablet = menu.getTabletSlot();
         for (int i = 0; i < 36; i++) {
             var slot = menu.slots.get(TabletMenu.FIRST_PLAYER_SLOT + i);
+            if (slot.x < -1000) {
+                continue;
+            }
             boolean locked = slot.getContainerSlot() == tablet;
             inset(g, x + slot.x - 1, y + slot.y - 1, 18, 18, locked ? SELECT : SLOT);
             if (locked) {
-                g.outline(x + slot.x - 1, y + slot.y - 1, 18, 18, PURPLE);
+                g.outline(x + slot.x - 1, y + slot.y - 1, 18, 18, PURPLE_LIGHT);
             }
         }
+        int tx = pocketsToggleX();
+        int ty = pocketsY() + pocketsH() - 18;
+        String label = Component.translatable(pocketsExpanded ? "gui.appliedquartermaster.pockets.hide"
+                : "gui.appliedquartermaster.pockets.show_all").getString();
+        textButton(g, x + tx, y + ty, pocketsToggleW(), label, inside(mx, my, tx, ty, pocketsToggleW(), TOOL));
+        int hx = pocketsX() + 9 * 18 + 6;
         String hint = Component.translatable(kind() != null ? "gui.appliedquartermaster.pockets.hint_store"
                 : "gui.appliedquartermaster.pockets.hint_settings").getString();
-        smallWrapped(g, hint, px + 7, py + 15 + 80, POCKETS_W - 14, Math.max(1, (bodyH() - 98) / 7), TEXT_DIM);
+        smallWrapped(g, hint, x + hx, py + pocketsH() - 16, tx - hx - 6, 2, TEXT_DIM);
     }
 
     // ---------------------------------------------------------------- drawing: home
 
-    private static final int TILE = 34;
-    private static final int TILE_STEP = 52;
+    private static final int TILE = 36;
+    private static final int TILE_STEP = 50;
+    private static final int GAUGE_H = 24;
+
+    private int gaugesY() {
+        return sy() + STATUS_H + 6;
+    }
+
+    private int gaugeW() {
+        return (sw() - 12 - 2 * 4) / 3;
+    }
+
+    private int gaugeX(int i) {
+        return sx() + 6 + i * (gaugeW() + 4);
+    }
 
     private int homeTilesY() {
-        return sy() + STATUS_H + Math.max(44, (sh() - STATUS_H - DOCK_H) / 2 - 10);
+        int top = gaugesY() + GAUGE_H + 8;
+        int bottom = dockY() - 14;
+        int perRow = Math.max(1, (sw() - 16) / TILE_STEP);
+        int rowsNeeded = (homeApps().size() + perRow - 1) / perRow;
+        int total = rowsNeeded * (TILE + 16) - 4;
+        return top + Math.max(0, (bottom - top - total) / 2);
     }
 
     private int homeTileX(int index, int count) {
@@ -905,31 +1089,59 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
 
     private int homeTileY(int index) {
         int perRow = Math.max(1, (sw() - 16) / TILE_STEP);
-        return homeTilesY() + (index / perRow) * (TILE + 22);
+        return homeTilesY() + (index / perRow) * (TILE + 16);
     }
 
+    /** Home: three gauges (storage, energy, crafting), the apps with their number keys, and the keys to know. */
     private void drawHome(GuiGraphicsExtractor g, int x, int y, int mx, int my) {
-        // Wallpaper: a faint grid, like an ME network's circuitry.
-        for (int gx = sx() + 15; gx < sx() + sw(); gx += 16) {
-            g.fill(x + gx, y + sy() + STATUS_H, x + gx + 1, y + sy() + sh() - DOCK_H, 0xFFC4C6D1);
+        var stats = menu.getStatus() == TabletNetwork.OK ? menu.getStats() : null;
+        String message = statusMessage();
+        if (message != null) {
+            int gx = x + sx() + 6;
+            int gy = y + gaugesY();
+            g.fill(gx, gy, gx + sw() - 12, gy + GAUGE_H, RAISED);
+            statusIcon(g, gx + 6, gy + 8, 2);
+            smallWrapped(g, Component.translatable(message).getString(), gx + 17, gy + 5, sw() - 40, 2, TEXT);
+        } else {
+            for (int i = 0; i < 3; i++) {
+                int gx = gaugeX(i);
+                boolean hover = inside(mx, my, gx, gaugesY(), gaugeW(), GAUGE_H);
+                g.fill(x + gx, y + gaugesY(), x + gx + gaugeW(), y + gaugesY() + GAUGE_H, hover ? BUTTON_HOVER : RAISED);
+                if (hover) {
+                    g.outline(x + gx, y + gaugesY(), gaugeW(), GAUGE_H, PURPLE_LIGHT);
+                }
+                String label;
+                String value;
+                double fill;
+                int color;
+                if (i == 0) {
+                    label = Component.translatable("gui.appliedquartermaster.home.storage").getString();
+                    fill = stats == null || stats.storage().totalBytes() <= 0 ? 0 : stats.storage().usedBytes() / (double) stats.storage().totalBytes();
+                    value = stats == null ? "-" : Component.translatable("gui.appliedquartermaster.home.used", Math.round(fill * 100)).getString();
+                    color = STORAGE_CYAN;
+                } else if (i == 1) {
+                    label = Component.translatable("gui.appliedquartermaster.home.energy").getString();
+                    fill = stats == null || stats.energy().max() <= 0 ? 0 : stats.energy().stored() / stats.energy().max();
+                    value = stats == null ? "-" : Math.round(fill * 100) + "%";
+                    color = ENERGY_YELLOW;
+                } else {
+                    label = Component.translatable("gui.appliedquartermaster.home.crafting").getString();
+                    int cpus = stats == null ? 0 : stats.grid().cpus();
+                    int busy = stats == null ? 0 : stats.grid().busyCpus();
+                    fill = cpus == 0 ? 0 : busy / (double) cpus;
+                    value = stats == null ? "-" : cpus == 0 ? Component.translatable("gui.appliedquartermaster.home.no_cpus").getString()
+                            : busy == 0 ? Component.translatable("gui.appliedquartermaster.home.idle").getString()
+                            : Component.translatable("gui.appliedquartermaster.home.busy", busy, cpus).getString();
+                    color = PURPLE_LIGHT;
+                }
+                small(g, label, x + gx + 5, y + gaugesY() + 5, TEXT_DIM);
+                int vw = font.width(value);
+                g.text(font, value, x + gx + gaugeW() - 5 - vw, y + gaugesY() + 4, TEXT, false);
+                g.fill(x + gx + 5, y + gaugesY() + 16, x + gx + gaugeW() - 5, y + gaugesY() + 19, SLOT);
+                int fw = (int) Math.round((gaugeW() - 10) * Math.max(0, Math.min(1, fill)));
+                g.fill(x + gx + 5, y + gaugesY() + 16, x + gx + 5 + fw, y + gaugesY() + 19, color);
+            }
         }
-        for (int gy = sy() + STATUS_H + 15; gy < sy() + sh() - DOCK_H; gy += 16) {
-            g.fill(x + sx(), y + gy, x + sx() + sw(), y + gy + 1, 0xFFC4C6D1);
-        }
-        // Clock.
-        String time = clockText(false);
-        g.pose().pushMatrix();
-        g.pose().translate(x + sx() + 14, y + sy() + STATUS_H + 8);
-        g.pose().scale(3, 3);
-        g.text(font, time, 0, 0, TEXT_STRONG, false);
-        g.pose().popMatrix();
-        String day = clockText(true);
-        if (day.contains(" · ")) {
-            day = day.substring(0, day.indexOf(" · "));
-        }
-        small(g, day, x + sx() + 15, y + sy() + STATUS_H + 37, TEXT_DIM);
-        String hint = Component.translatable("gui.appliedquartermaster.home.hint").getString();
-        small(g, hint, x + sx() + sw() - 10 - (int) (font.width(hint) * SMALL), y + sy() + STATUS_H + 37, TEXT_DIM);
 
         var apps = homeApps();
         int pinned = menu.getDefaultTab();
@@ -939,37 +1151,61 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
             int ty = homeTileY(i);
             boolean hover = inside(mx, my, tx, ty, TILE, TILE);
             boolean locked = isLocked(app);
-            inset(g, x + tx, y + ty, TILE, TILE, hover ? 0xFFBEC1D2 : SLOT);
-            if (app.pinValue() == pinned && app.pinnable()) {
-                g.outline(x + tx - 1, y + ty - 1, TILE + 2, TILE + 2, GOLD);
-                g.fill(x + tx + TILE - 6, y + ty - 2, x + tx + TILE + 2, y + ty + 6, GOLD_DARK);
-                g.fill(x + tx + TILE - 5, y + ty - 1, x + tx + TILE + 1, y + ty + 5, GOLD);
+            raised(g, x + tx, y + ty, TILE, TILE, hover ? BUTTON_HOVER : BUTTON);
+            if (hover) {
+                g.outline(x + tx, y + ty, TILE, TILE, PURPLE_LIGHT);
             }
             if (app.page() == TabletMenu.PAGE_MODULES && app.module() < 0) {
                 g.pose().pushMatrix();
-                g.pose().translate(x + tx + 9, y + ty + 9);
+                g.pose().translate(x + tx + 10, y + ty + 10);
                 g.pose().scale(2, 2);
-                pixels(g, GEAR, 0, 0, FRAME);
+                pixels(g, GEAR, 0, 0, TEXT_DIM);
                 g.pose().popMatrix();
             } else {
                 g.pose().pushMatrix();
-                g.pose().translate(x + tx + 5, y + ty + 5);
+                g.pose().translate(x + tx + 6, y + ty + 6);
                 g.pose().scale(1.5f, 1.5f);
                 g.item(appIcon(app), 0, 0);
                 g.pose().popMatrix();
-                if (locked) {
-                    g.fill(x + tx + 1, y + ty + 1, x + tx + TILE - 1, y + ty + TILE - 1, 0x99ADB0C4);
-                }
             }
-            smallLines(g, appName(app).getString(), x + tx + TILE / 2, y + ty + TILE + 3, TILE_STEP - 4, 2,
+            if (locked) {
+                g.fill(x + tx, y + ty, x + tx + TILE, y + ty + TILE, 0x99262531);
+            }
+            if (i < 9) {
+                small(g, String.valueOf(i + 1), x + tx + 2, y + ty + 2, TEXT_DIM);
+            }
+            if (app.pinValue() == pinned && app.pinnable()) {
+                g.fill(x + tx + 2, y + ty + TILE - 3, x + tx + TILE - 2, y + ty + TILE - 1, PURPLE_LIGHT);
+            }
+            if (app.module() < 0 && app.page() == TabletMenu.PAGE_DEVICES && faultCount() > 0) {
+                String n = String.valueOf(Math.min(9, faultCount()));
+                g.fill(x + tx + TILE - 7, y + ty - 3, x + tx + TILE + 3, y + ty + 7, CASE_OUTLINE);
+                g.fill(x + tx + TILE - 6, y + ty - 2, x + tx + TILE + 2, y + ty + 6, FAULT_RED);
+                small(g, n, x + tx + TILE - 4, y + ty, TEXT_STRONG);
+            }
+            smallLines(g, appName(app).getString(), x + tx + TILE / 2, y + ty + TILE + 3, TILE_STEP - 4, 1,
                     locked ? TEXT_DIM : TEXT);
         }
+        String keys = Component.translatable("gui.appliedquartermaster.home.keys", Math.min(9, apps.size())).getString();
+        small(g, keys, x + sx() + (sw() - (int) (font.width(keys) * SMALL)) / 2, y + dockY() - 11, TEXT_DIM);
     }
 
     private int homeAppAt(int mx, int my) {
         var apps = homeApps();
         for (int i = 0; i < apps.size(); i++) {
             if (inside(mx, my, homeTileX(i, apps.size()), homeTileY(i), TILE, TILE)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private int homeGaugeAt(int mx, int my) {
+        if (statusMessage() != null) {
+            return -1;
+        }
+        for (int i = 0; i < 3; i++) {
+            if (inside(mx, my, gaugeX(i), gaugesY(), gaugeW(), GAUGE_H)) {
                 return i;
             }
         }
@@ -997,7 +1233,7 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
             int bx = x + moduleBoxX(i);
             int by = y + moduleBoxY();
             boolean isPinned = i == pinned;
-            inset(g, bx, by, 32, 32, isPinned ? 0xFFE3D6B0 : SLOT);
+            inset(g, bx, by, 32, 32, isPinned ? SELECT : SLOT);
             if (isPinned) {
                 g.outline(bx - 1, by - 1, 34, 34, GOLD);
             }
@@ -1193,7 +1429,7 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
         boolean ok = e.active() == e.count();
         inset(g, cx + 1, cy + 1, cw - 2, CELL_H[S_DEVICE_KINDS] - 2, hover ? SELECT : SLOT);
         if (!ok) {
-            g.outline(cx + 1, cy + 1, cw - 2, CELL_H[S_DEVICE_KINDS] - 2, 0xFFC0453E);
+            g.outline(cx + 1, cy + 1, cw - 2, CELL_H[S_DEVICE_KINDS] - 2, 0xFF8A3A33);
         }
         int ix = cx + (cw - 32) / 2;
         int iy = cy + 4;
@@ -1215,7 +1451,7 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
         boolean ok = e.state() == DevicesViewPayload.ACTIVE;
         raised(g, cx, cy + 1, cw, CELL_H[S_DEVICE_ROWS] - 2, hover ? SELECT : RAISED);
         if (!ok) {
-            g.outline(cx, cy + 1, cw, CELL_H[S_DEVICE_ROWS] - 2, 0xFFC0453E);
+            g.outline(cx, cy + 1, cw, CELL_H[S_DEVICE_ROWS] - 2, 0xFF8A3A33);
         }
         g.item(e.icon(), cx + 3, cy + 2);
         var pos = e.pos();
@@ -1412,7 +1648,7 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
                 break;
             }
             boolean soon = f.minutesToEmpty() < 120;
-            g.fill(x + fx + 3, y + rowY - 1, x + fx + fw - 3, y + rowY + 9, soon ? 0xFFF1D2CF : SLOT);
+            g.fill(x + fx + 3, y + rowY - 1, x + fx + fw - 3, y + rowY + 9, soon ? 0xFF3A2A22 : SLOT);
             pixels(g, DOWN_ICON, x + fx + 4, y + rowY + 3, RED_TEXT);
             g.pose().pushMatrix();
             g.pose().translate(x + fx + 11, y + rowY);
@@ -1482,9 +1718,9 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
                               int cx, int cy, int cw, boolean hover) {
         int h = CELL_H[S_FARMS] - 3;
         boolean offline = e.state() == 0;
-        inset(g, cx + 1, cy + 1, cw - 3, h, hover ? SELECT : SLOT);
+        g.fill(cx + 1, cy + 1, cx + cw - 2, cy + 1 + h, hover ? SELECT : RAISED);
         if (offline) {
-            g.outline(cx + 1, cy + 1, cw - 3, h, 0xFFC0453E);
+            g.outline(cx + 1, cy + 1, cw - 3, h, 0xFF8A3A33);
         }
         g.pose().pushMatrix();
         g.pose().translate(cx + 5, cy + 4);
@@ -1497,12 +1733,12 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
         boolean allOn = e.total() > 0 && e.on() == e.total();
         drawSwitch(g, cx + cw - 30, cy + 7, e.on() > 0, offline);
         boolean good = !offline && e.on() > 0;
-        dot(g, cx + 8, cy + 31, 6, good);
+        statusIcon(g, cx + 5, cy + 28, offline ? 2 : good ? 1 : 0);
         String status = offline ? Component.translatable("gui.appliedquartermaster.automation.offline").getString()
                 : allOn ? Component.translatable("gui.appliedquartermaster.automation.running").getString()
                 : e.on() == 0 ? Component.translatable("gui.appliedquartermaster.automation.all_off_state").getString()
                 : Component.translatable("gui.appliedquartermaster.automation.some_on", e.on(), e.total()).getString();
-        smallClipped(g, status, cx + 14, cy + 28, cw - 20, good ? GREEN_TEXT : RED_TEXT);
+        smallClipped(g, status, cx + 15, cy + 29, cw - 20, offline ? RED_TEXT : good ? GREEN_TEXT : TEXT_DIM);
     }
 
     /** Plate row layout (x offsets inside the row). */
@@ -1524,14 +1760,14 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
         boolean offline = e.state() == 0;
         small(g, Component.translatable(offline ? "gui.appliedquartermaster.automation.offline"
                 : e.state() == 2 ? "gui.appliedquartermaster.automation.on" : "gui.appliedquartermaster.automation.off").getString(),
-                cx + 24, cy + 14, offline ? TEXT_DIM : e.state() == 2 ? GREEN_TEXT : RED_TEXT);
+                cx + 24, cy + 14, offline ? RED_TEXT : e.state() == 2 ? GREEN_TEXT : TEXT_DIM);
         drawSwitch(g, cx + PLATE_SWITCH_X, cy + 6, e.state() == 2 || (offline && e.on() > 0), offline);
         small(g, Component.translatable("gui.appliedquartermaster.automation.strength").getString(), cx + PLATE_SWITCH_X + 30, cy + 9, TEXT_DIM);
         int segX = cx + Math.min(PLATE_SEG_X, cw - 90);
         for (int i = 0; i < 15; i++) {
             boolean filled = i < e.strength();
             boolean segHover = inside(rmx, rmy, segX - cx + i * 4, 4, 4, 14);
-            g.fill(segX + i * 4, cy + 6, segX + i * 4 + 3, cy + 18, filled ? (e.state() == 2 ? LIGHT_RED : 0xFFD9908C) : segHover ? SELECT : SHADOW_2);
+            g.fill(segX + i * 4, cy + 6, segX + i * 4 + 3, cy + 18, filled ? (e.state() == 2 ? LIGHT_RED : 0xFF7A3A3A) : segHover ? SELECT : SHADOW_2);
         }
         String strength = String.valueOf(e.strength());
         small(g, strength, segX + 64, cy + 9, TEXT);
@@ -1550,7 +1786,7 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
         int h = 11;
         inset(g, x, y, w, h, disabled ? SLOT : on ? SWITCH_ON : SHADOW_2);
         int kx = on ? x + w - 10 : x + 2;
-        g.fill(kx, y + 2, kx + 8, y + h - 2, disabled ? 0xFFD6D7DF : LIGHT);
+        g.fill(kx, y + 2, kx + 8, y + h - 2, disabled ? LIGHT : on ? 0xFFFFFFFF : OFF_GREY);
         g.fill(kx + 7, y + 2, kx + 8, y + h - 2, SHADOW);
     }
 
@@ -1635,32 +1871,37 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
         int x0 = x + pad;
         int y0 = y + pad;
         int s = size - pad * 2;
-        g.fill(x0, y0, x0 + s, y0 + s, 0xFFB3B6C8);
+        g.fill(x0, y0, x0 + s, y0 + s, 0xFF22212C);
         g.fill(x0, y0, x0 + s, y0 + 1, SHADOW_2);
         g.fill(x0, y0, x0 + 1, y0 + s, SHADOW_2);
-        g.fill(x0 + 1, y0 + s - 1, x0 + s, y0 + s, 0xFFDCDDE6);
-        g.fill(x0 + s - 1, y0 + 1, x0 + s, y0 + s, 0xFFDCDDE6);
+        g.fill(x0 + 1, y0 + s - 1, x0 + s, y0 + s, 0xFF302F3D);
+        g.fill(x0 + s - 1, y0 + 1, x0 + s, y0 + s, 0xFF302F3D);
     }
 
-    /** A round status light: green when ok, red otherwise. Drawn at quarter-pixel resolution so it looks round. */
+    /** A status light, centred on the point: a green tick when ok, a red "!" otherwise (shape, not only colour). */
     private static void dot(GuiGraphicsExtractor g, float centerX, float centerY, float diameter, boolean ok) {
-        g.pose().pushMatrix();
-        g.pose().translate(centerX, centerY);
-        g.pose().scale(0.25f, 0.25f);
-        int outer = Math.round(diameter * 2);
-        circle(g, outer, CASE_OUTLINE);
-        circle(g, outer - 3, ok ? LIGHT_GREEN : LIGHT_RED);
-        int h = Math.max(2, outer / 4);
-        g.fill(-outer / 2, -outer / 2, -outer / 2 + h, -outer / 2 + h, 0x66FFFFFF);
-        g.pose().popMatrix();
+        statusIcon(g, Math.round(centerX) - 3, Math.round(centerY) - 3, ok ? 1 : 2);
     }
 
-    private static void circle(GuiGraphicsExtractor g, int radius, int color) {
-        for (int y = -radius; y < radius; y++) {
-            double dy = y + 0.5;
-            int half = (int) Math.round(Math.sqrt(Math.max(0, radius * radius - dy * dy)));
-            if (half > 0) {
-                g.fill(-half, y, half, y + 1, color);
+    /** 7x7 status icon at x, y: 0 off (hollow grey), 1 ok (green tick), 2 fault (red "!"), 3 warning (amber arrow). */
+    private static void statusIcon(GuiGraphicsExtractor g, int x, int y, int kind) {
+        switch (kind) {
+            case 1 -> {
+                g.fill(x, y, x + 7, y + 7, LIGHT_GREEN);
+                pixels(g, TICK_ICON, x, y, FACE);
+            }
+            case 2 -> {
+                g.fill(x, y, x + 7, y + 7, FAULT_RED);
+                g.fill(x + 3, y + 1, x + 4, y + 4, 0xFFFFFFFF);
+                g.fill(x + 3, y + 5, x + 4, y + 6, 0xFFFFFFFF);
+            }
+            case 3 -> {
+                g.fill(x, y, x + 7, y + 7, AMBER);
+                pixels(g, DOWN_ICON, x + 1, y + 2, FACE);
+            }
+            default -> {
+                g.fill(x, y, x + 7, y + 7, OFF_GREY);
+                g.fill(x + 2, y + 2, x + 5, y + 5, FACE);
             }
         }
     }
@@ -1678,7 +1919,7 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
             inset(g, x, y, w, h, SELECT);
             return;
         }
-        raised(g, x, y, w, h, hover ? 0xFFDCDDE6 : FACE);
+        raised(g, x, y, w, h, hover ? BUTTON_HOVER : BUTTON);
     }
 
     private void textButton(GuiGraphicsExtractor g, int x, int y, int w, String label, boolean hover) {
@@ -1689,7 +1930,7 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
     private void primaryButton(GuiGraphicsExtractor g, int x, int y, int w, String label, boolean hover) {
         g.fill(x, y, x + w, y + TOOL, PURPLE_DARK);
         g.fill(x, y, x + w - 1, y + TOOL - 1, PURPLE_LIGHT);
-        g.fill(x + 1, y + 1, x + w - 1, y + TOOL - 1, hover ? 0xFF6B57B5 : PURPLE);
+        g.fill(x + 1, y + 1, x + w - 1, y + TOOL - 1, hover ? 0xFF5A4A92 : PURPLE);
         g.text(font, label, x + (w - font.width(label)) / 2, y + 3, 0xFFFFFFFF, false);
     }
 
@@ -1798,19 +2039,6 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
 
     // ---------------------------------------------------------------- tooltips
 
-    @Override
-    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
-        super.extractRenderState(g, mouseX, mouseY, partialTick);
-        if (!menu.getCarried().isEmpty()) {
-            return;
-        }
-        int mx = mouseX - leftPos;
-        int my = mouseY - topPos;
-        var tooltip = tooltipAt(mx, my);
-        if (tooltip != null) {
-            g.setComponentTooltipForNextFrame(font, tooltip, mouseX, mouseY);
-        }
-    }
 
     private List<Component> appTooltip(App app) {
         int pinned = menu.getDefaultTab();
@@ -1836,10 +2064,14 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
         if (dock >= 0) {
             return appTooltip(dockApps().get(dock));
         }
-        if (inside(mx, my, cw - BEZEL_X + 1, ch / 2 - 5, 10, 10)) {
-            return List.of(Component.translatable("gui.appliedquartermaster.tab.home"));
+        if (menu.getStatus() == TabletNetwork.OK && inside(mx, my, bellX(), bellY(), BELL_W, STATUS_H - 2)) {
+            return List.of(Component.translatable("gui.appliedquartermaster.alert.bell", alerts().size()));
         }
         if (isHome()) {
+            int gauge = homeGaugeAt(mx, my);
+            if (gauge >= 0) {
+                return List.of(Component.translatable("gui.appliedquartermaster.home.open_stats"));
+            }
             int app = homeAppAt(mx, my);
             return app >= 0 ? appTooltip(homeApps().get(app)) : null;
         }
@@ -1965,10 +2197,27 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
             confirmRename();
         }
 
-        // Home button on the bezel, and the dock.
+        // The alerts list, the bell, and the dock.
+        boolean wasOpen = alertsOpen;
+        if (alertsOpen) {
+            int row = alertAt(mx, my);
+            alertsOpen = false;
+            if (row >= 0) {
+                var alert = alerts().get(row);
+                switchPage(alert.target());
+                playClick();
+                return true;
+            }
+            if (row == -2) {
+                return true;
+            }
+            if (!inside(mx, my, bellX(), bellY(), BELL_W, STATUS_H - 2)) {
+                return true;
+            }
+        }
         if (!carrying) {
-            if (inside(mx, my, cw - BEZEL_X + 1, ch / 2 - 5, 10, 10)) {
-                switchPage(TabletMenu.PAGE_HOME);
+            if (menu.getStatus() == TabletNetwork.OK && inside(mx, my, bellX(), bellY(), BELL_W, STATUS_H - 2)) {
+                alertsOpen = !wasOpen;
                 playClick();
                 return true;
             }
@@ -1990,7 +2239,18 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
             }
         }
 
+        if (hasPockets() && !isHome() && inside(mx, my, pocketsToggleX(), pocketsY() + pocketsH() - 18, pocketsToggleW(), TOOL)) {
+            pocketsExpanded = !pocketsExpanded;
+            relayout();
+            playClick();
+            return true;
+        }
         if (isHome()) {
+            if (homeGaugeAt(mx, my) >= 0 && !carrying) {
+                switchPage(TabletMenu.PAGE_STATS);
+                playClick();
+                return true;
+            }
             int index = homeAppAt(mx, my);
             if (index >= 0 && !carrying) {
                 var app = homeApps().get(index);
@@ -2316,6 +2576,25 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
             search.keyPressed(event);
             return true;
         }
+        if (alertsOpen && event.isEscape()) {
+            alertsOpen = false;
+            return true;
+        }
+        // 1-9 open the apps, as numbered on the home screen and the dock (unless the mouse is over a slot,
+        // where they keep swapping with the hotbar as usual).
+        int key = event.key();
+        if (hoveredSlot == null && key >= 49 && key <= 57 && menu.getCarried().isEmpty()) {
+            var apps = dockApps();
+            int index = key - 49;
+            if (index < apps.size()) {
+                var app = apps.get(index);
+                if (!isLocked(app)) {
+                    openApp(app);
+                    playClick();
+                }
+                return true;
+            }
+        }
         return super.keyPressed(event);
     }
 
@@ -2422,6 +2701,24 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
             "........",
             "........",
             "........",
+    };
+    private static final String[] TICK_ICON = {
+            ".......",
+            ".....#.",
+            "....#..",
+            ".#.#...",
+            "..#....",
+            ".......",
+            ".......",
+    };
+    private static final String[] BELL_ICON = {
+            "...##...",
+            "..####..",
+            ".######.",
+            ".######.",
+            ".######.",
+            "########",
+            "...##...",
     };
     private static final String[] DOWN_ICON = {
             "#####",

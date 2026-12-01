@@ -9,10 +9,22 @@ import net.minecraft.world.item.ItemStack;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Server to client: the Network app's Statistics view. Sent about every 5 seconds while that view is open. */
+/** Server to client: network statistics and alerts. Sent about every 5 seconds while the tablet is open on a network. */
 public record NetworkStatsPayload(int containerId, Storage storage, Energy energy, Grid grid, List<ModShare> mods,
-                                  int period, long spanTicks, boolean hasHistory, List<Falling> falling)
+                                  int period, long spanTicks, boolean hasHistory, List<Falling> falling,
+                                  List<Alert> alerts)
         implements CustomPacketPayload {
+
+    /** Alert levels: a fault (red) or a warning (amber). */
+    public static final int FAULT = 0;
+    public static final int WARNING = 1;
+
+    /**
+     * Something the player may want to know about, shown under the tablet's bell. {@code key} and {@code args} make
+     * the message on the client; {@code target} is the page that fixes it (Network devices or Statistics).
+     */
+    public record Alert(int level, String key, List<String> args, ItemStack icon, int target) {
+    }
 
     /** Cell storage (bytes and types count only AE2-style cells), what is stored, and where. */
     public record Storage(long usedBytes, long totalBytes, long usedTypes, long totalTypes, int cells, int drives,
@@ -75,6 +87,17 @@ public record NetworkStatsPayload(int containerId, Storage storage, Energy energ
             buf.writeVarLong(f.now());
             buf.writeVarLong(f.minutesToEmpty());
         }
+        buf.writeVarInt(alerts.size());
+        for (var a : alerts) {
+            buf.writeVarInt(a.level());
+            buf.writeUtf(a.key(), 128);
+            buf.writeVarInt(a.args().size());
+            for (var arg : a.args()) {
+                buf.writeUtf(arg, 128);
+            }
+            ItemStack.OPTIONAL_STREAM_CODEC.encode(buf, a.icon());
+            buf.writeVarInt(a.target());
+        }
     }
 
     private static NetworkStatsPayload read(RegistryFriendlyByteBuf buf) {
@@ -98,7 +121,19 @@ public record NetworkStatsPayload(int containerId, Storage storage, Energy energ
             falling.add(new Falling(ItemStack.OPTIONAL_STREAM_CODEC.decode(buf), buf.readUtf(128), buf.readVarLong(),
                     buf.readVarLong(), buf.readVarLong()));
         }
-        return new NetworkStatsPayload(id, storage, energy, grid, mods, period, span, hasHistory, falling);
+        int na = buf.readVarInt();
+        var alerts = new ArrayList<Alert>(na);
+        for (int i = 0; i < na; i++) {
+            int level = buf.readVarInt();
+            String key = buf.readUtf(128);
+            int nargs = buf.readVarInt();
+            var args = new ArrayList<String>(nargs);
+            for (int j = 0; j < nargs; j++) {
+                args.add(buf.readUtf(128));
+            }
+            alerts.add(new Alert(level, key, args, ItemStack.OPTIONAL_STREAM_CODEC.decode(buf), buf.readVarInt()));
+        }
+        return new NetworkStatsPayload(id, storage, energy, grid, mods, period, span, hasHistory, falling, alerts);
     }
 
     @Override

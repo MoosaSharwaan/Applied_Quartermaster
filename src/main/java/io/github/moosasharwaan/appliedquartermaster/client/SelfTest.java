@@ -211,6 +211,19 @@ public final class SelfTest {
         STEPS.add(new Step(40, () -> shot("05j_statistics")));
         STEPS.add(new Step(5, () -> server(p -> action(p, TabletActionPayload.STATS_PERIOD, 0, 2))));
         STEPS.add(new Step(30, () -> shot("05k_statistics_day")));
+        STEPS.add(new Step(5, () -> server(p -> TabletItem.openTablet(p, tabletSlot, TabletMenu.PAGE_HOME))));
+        STEPS.add(new Step(40, () -> shot("05l_home_with_alerts")));
+        STEPS.add(new Step(5, () -> {
+            if (Minecraft.getInstance().screen instanceof TabletScreen screen) {
+                screen.showAlerts(true);
+            }
+        }));
+        STEPS.add(new Step(10, () -> shot("05m_alerts_open")));
+        STEPS.add(new Step(5, () -> {
+            if (Minecraft.getInstance().screen instanceof TabletScreen screen) {
+                screen.showAlerts(false);
+            }
+        }));
         STEPS.add(new Step(5, () -> server(p -> TabletItem.openModule(p, tabletSlot, 0))));
         STEPS.add(new Step(40, () -> shot("06_terminal_from_tablet")));
         STEPS.add(new Step(5, () -> ClientPacketDistributor.sendToServer(new ReturnToTabletPayload())));

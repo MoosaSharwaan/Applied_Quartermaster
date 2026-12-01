@@ -68,10 +68,11 @@ its flat icon.
 
 ### Home screen and dock
 
-The tablet looks and works like a small tablet in AE2's Wireless Terminal colours. The status bar on top shows whether
-it reaches your network, the in-game day and time, and the battery. The home screen shows the time and one app for each
-part of your base; the **dock** at the bottom switches between apps from anywhere, and the button on the right edge goes
-back home.
+The tablet is a dark panel in a frame of AE2's sky stone. The strip along the top shows whether it reaches your network,
+the in-game day and time, the battery, and the **alerts bell**. The home screen shows three gauges (storage used,
+energy, busy crafting CPUs; click one for Statistics) and one app for each part of your base. The **dock** at the
+bottom switches between apps from anywhere, and **number keys 1 to 9** open the apps in the order they are numbered on
+the home screen.
 
 ![The tablet's home screen](docs/screenshots/tablet_home.png)
 
@@ -84,10 +85,22 @@ back home.
 | **Settings** | Terminal modules, range upgrades and battery |
 
 Apps whose block isn't on the network yet are dimmed. **Right-click** an app (on the home screen or in the dock) to
-**pin** it: the tablet then opens straight on that app, and the app gets a gold corner. Right-click it again to unpin.
+**pin** it: the tablet then opens straight on that app, and the app gets a purple bar. Right-click it again to unpin.
 
-Storage apps show your inventory as **Pockets** on the right, so you can move items both ways without closing the
-tablet.
+Storage apps and Settings show your hotbar as **Pockets** above the dock; **Show all** opens the rest of your
+inventory. Move items both ways without closing the tablet.
+
+### Alerts
+
+The bell counts things that need you, and clicking it lists them. Click an alert to go where you fix it:
+
+* a device with **no channel** or **no power** (farm blocks are left out: a farm being off is your choice),
+* an item that **runs out** within two hours at the last hour's rate, or has run out,
+* **energy** below 20%, and **full storage cells**.
+
+The Network app's icon shows how many devices have a problem.
+
+![The alerts list](docs/screenshots/tablet_alerts.png)
 
 ### Wearing it (Curios)
 

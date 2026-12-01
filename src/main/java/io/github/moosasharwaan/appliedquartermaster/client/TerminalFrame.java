@@ -24,13 +24,13 @@ import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 @EventBusSubscriber(modid = AppliedQuartermaster.MOD_ID, value = Dist.CLIENT)
 public final class TerminalFrame {
 
-    private static final int CASE_OUTLINE = 0xFF2B2B2B;
-    private static final int FRAME = 0xFF4D4D67;
-    private static final int FRAME_LIGHT = 0xFF64647F;
-    private static final int PURPLE = 0xFF5A479E;
-    private static final int PURPLE_LIGHT = 0xFF915DCD;
-    private static final int CHIP = 0xFF7A63C2;
-    private static final int TEXT = 0xFFF2F2F2;
+    private static final int CASE_OUTLINE = 0xFF0C0B12;
+    private static final int FRAME = 0xFF2A2A2A;
+    private static final int FRAME_LIGHT = 0xFF3A3A3A;
+    private static final int PURPLE = 0xFF22212C;
+    private static final int PURPLE_LIGHT = 0xFF4B3F7A;
+    private static final int CHIP = 0xFF3A3948;
+    private static final int TEXT = 0xFFEEF3FF;
 
     /** Room left of the terminal for AE2's toolbar buttons, and on the right for the upgrade panel. */
     private static final int LEFT = 30;

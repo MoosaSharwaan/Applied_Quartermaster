@@ -14,7 +14,7 @@ import java.util.HashMap;
 import java.util.List;
 
 /**
- * Gathers the Network app's Statistics view. Only runs while someone has that view open, about every 5 seconds:
+ * Gathers the Network app's Statistics view. Runs while a tablet is open on the network, about every 5 seconds:
  * one pass over AE2's cached storage list (item types, not single items) plus a look at each drive and ME Chest.
  */
 public final class NetworkStats {
@@ -23,6 +23,10 @@ public final class NetworkStats {
     public static final long[] PERIODS = {12_000, 72_000, 1_728_000};
     private static final int MOD_ROWS = 5;
     private static final int FALLING_ROWS = 6;
+    private static final int MAX_DEVICE_ALERTS = 3;
+    private static final int MAX_STOCK_ALERTS = 3;
+    /** Stock that runs out within this many minutes (at the last hour's rate) raises an alert. */
+    private static final long SOON_MINUTES = 120;
 
     private NetworkStats() {
     }
@@ -37,6 +41,7 @@ public final class NetworkStats {
         int drives = 0;
         int chests = 0;
         int freeSlots = 0;
+        int fullCells = 0;
         var holders = new ArrayList<IChestOrDrive>();
         for (var cls : grid.getMachineClasses()) {
             if (IChestOrDrive.class.isAssignableFrom(cls)) {
@@ -63,6 +68,9 @@ public final class NetworkStats {
                     totalBytes += basic.getTotalBytes();
                     usedTypes += basic.getStoredItemTypes();
                     totalTypes += basic.getTotalItemTypes();
+                    if (basic.getTotalBytes() > 0 && basic.getUsedBytes() >= basic.getTotalBytes()) {
+                        fullCells++;
+                    }
                 }
             }
         }
@@ -138,13 +146,58 @@ public final class NetworkStats {
                     f.before(), f.now(), f.minutesToEmpty()));
         }
 
+        // Alerts: devices without a channel or power, stock about to run out, low energy, full cells.
+        var alerts = new ArrayList<NetworkStatsPayload.Alert>();
+        int problemDevices = 0;
+        for (var device : DeviceScanner.devices(grid)) {
+            int state = DeviceScanner.state(device.node());
+            if (state != DevicesViewPayload.NO_CHANNEL && state != DevicesViewPayload.NO_POWER) {
+                continue;
+            }
+            // Farms being off is the player's choice; their blocks are left out of alerts.
+            if (device.name().contains("Farm Controller") || device.name().contains("Redstone Plate")) {
+                continue;
+            }
+            problemDevices++;
+            if (problemDevices <= MAX_DEVICE_ALERTS && device.pos() != null) {
+                alerts.add(new NetworkStatsPayload.Alert(NetworkStatsPayload.FAULT,
+                        state == DevicesViewPayload.NO_CHANNEL ? "gui.appliedquartermaster.alert.no_channel" : "gui.appliedquartermaster.alert.no_power",
+                        List.of(device.name(), device.pos().getX() + ", " + device.pos().getY() + ", " + device.pos().getZ()),
+                        device.kind().toStack(), io.github.moosasharwaan.appliedquartermaster.tablet.TabletMenu.PAGE_DEVICES));
+            }
+        }
+        if (problemDevices > MAX_DEVICE_ALERTS) {
+            alerts.add(new NetworkStatsPayload.Alert(NetworkStatsPayload.FAULT, "gui.appliedquartermaster.alert.more_devices",
+                    List.of(String.valueOf(problemDevices - MAX_DEVICE_ALERTS)), net.minecraft.world.item.ItemStack.EMPTY,
+                    io.github.moosasharwaan.appliedquartermaster.tablet.TabletMenu.PAGE_DEVICES));
+        }
+        if (energy.getMaxStoredPower() > 0 && energy.getStoredPower() < energy.getMaxStoredPower() * 0.2) {
+            alerts.add(new NetworkStatsPayload.Alert(NetworkStatsPayload.WARNING, "gui.appliedquartermaster.alert.low_energy",
+                    List.of(String.valueOf(Math.round(energy.getStoredPower() * 100 / energy.getMaxStoredPower()))),
+                    net.minecraft.world.item.ItemStack.EMPTY, io.github.moosasharwaan.appliedquartermaster.tablet.TabletMenu.PAGE_STATS));
+        }
+        if (fullCells > 0) {
+            alerts.add(new NetworkStatsPayload.Alert(NetworkStatsPayload.WARNING, "gui.appliedquartermaster.alert.full_cells",
+                    List.of(String.valueOf(fullCells)), net.minecraft.world.item.ItemStack.EMPTY,
+                    io.github.moosasharwaan.appliedquartermaster.tablet.TabletMenu.PAGE_STATS));
+        }
+        var soon = StockHistory.track(grid, now).falling(grid, now, PERIODS[1], MAX_STOCK_ALERTS);
+        for (var f : soon.items()) {
+            if (f.minutesToEmpty() <= SOON_MINUTES) {
+                alerts.add(new NetworkStatsPayload.Alert(NetworkStatsPayload.WARNING,
+                        f.now() <= 0 ? "gui.appliedquartermaster.alert.ran_out" : "gui.appliedquartermaster.alert.running_low",
+                        List.of(f.key().getDisplayName().getString(), String.valueOf(f.minutesToEmpty()), String.valueOf(f.now())),
+                        f.key().toStack(), io.github.moosasharwaan.appliedquartermaster.tablet.TabletMenu.PAGE_STATS));
+            }
+        }
+
         return new NetworkStatsPayload(containerId,
                 new NetworkStatsPayload.Storage(usedBytes, totalBytes, usedTypes, totalTypes, cells, drives, chests,
                         freeSlots, items, itemTypes, fluidBuckets),
                 new NetworkStatsPayload.Energy(energy.getStoredPower(), energy.getMaxStoredPower(),
                         energy.getAvgPowerUsage(), energy.getAvgPowerInjection()),
                 new NetworkStatsPayload.Grid(controller, pathing.getUsedChannels(), devices, cpus, busy),
-                mods, p, result.spanTicks(), result.hasHistory(), falling);
+                mods, p, result.spanTicks(), result.hasHistory(), falling, alerts);
     }
 
     private static String modName(String modId) {
@@ -159,7 +212,19 @@ public final class NetworkStats {
         return a.storage().equals(b.storage()) && a.grid().equals(b.grid()) && a.mods().equals(b.mods())
                 && a.period() == b.period() && a.hasHistory() == b.hasHistory() && fallingSame(a.falling(), b.falling())
                 && Math.abs(a.energy().stored() - b.energy().stored()) < Math.max(1, a.energy().max() * 0.005)
-                && Math.abs(a.energy().usage() - b.energy().usage()) < 0.5;
+                && Math.abs(a.energy().usage() - b.energy().usage()) < 0.5 && alertsSame(a.alerts(), b.alerts());
+    }
+
+    private static boolean alertsSame(List<NetworkStatsPayload.Alert> a, List<NetworkStatsPayload.Alert> b) {
+        if (a.size() != b.size()) {
+            return false;
+        }
+        for (int i = 0; i < a.size(); i++) {
+            if (!a.get(i).key().equals(b.get(i).key()) || !a.get(i).args().equals(b.get(i).args())) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static boolean fallingSame(List<NetworkStatsPayload.Falling> a, List<NetworkStatsPayload.Falling> b) {

@@ -432,7 +432,8 @@ public class TabletMenu extends AbstractContainerMenu {
             // Start remembering this network's stock (for Falling stock) the first time a tablet reaches it.
             io.github.moosasharwaan.appliedquartermaster.devices.StockHistory.track(network.grid(), player.level().getServer().getTickCount());
         }
-        if (page == PAGE_STATS && network.grid() != null) {
+        // Statistics and alerts: on every page, for the home screen's gauges and the bell.
+        if (network.grid() != null) {
             long now = player.level().getServer().getTickCount();
             if (lastStats == null || now >= nextStats) {
                 nextStats = now + 100;

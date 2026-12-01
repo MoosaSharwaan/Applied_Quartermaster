@@ -13,13 +13,15 @@ item_ids:
 <ItemImage id="appliedquartermaster:me_tablet" scale="4" />
 
 The ME Tablet runs your network from anywhere in range. It works like a small tablet: right-click to open it on its
-**home screen**, click an app to open it, and use the dock at the bottom or the home button on the right edge to
-switch apps. The status bar on top shows whether the network is reached, the in-game day and time, and the battery.
+**home screen**, click an app (or press its number key) to open it, and use the dock at the bottom to switch apps.
+The strip on top shows whether the network is reached, the in-game day and time, the battery, and a **bell** that
+lists alerts: devices without a channel or power, items running out, low energy and full cells. The home screen also
+shows storage, energy and crafting at a glance.
 
 ## Apps
 
 * **Wireless terminals**: one app for each terminal module. It opens that real AE2 terminal inside the tablet's frame;
-  press **Esc** or the **Tablet** button in the status bar to come back.
+  press **Esc** or the **Tablet** button at its top to come back.
 * **Network**: every AE2 device on the network by kind, and a **Statistics** view (see below).
 * **Farms**: every Farm Controller with an on/off switch; open one to switch each redstone plate and set its strength.
 * **Library**, **Armory** and **Tools**: appear while their block is on the linked network.
@@ -52,7 +54,7 @@ reaches a network, every 10 minutes, so this list fills in over time. Nothing is
 ## Storage apps
 
 * Click an item to pick it up (it swaps with the item you hold); shift-click to move it to your inventory.
-* Shift-click an item in your **Pockets** (your inventory, on the right) to store it on the network.
+* Shift-click an item in your **Pockets** (your hotbar, above the dock; **Show all** for the rest) to store it on the network.
 * The buttons in the app bar sort, show or hide free spots, and switch between Large, Medium and Small views.
 
 ## Opening it from anywhere
