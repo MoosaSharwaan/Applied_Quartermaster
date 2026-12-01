@@ -38,6 +38,30 @@ public record TabletActionPayload(int containerId, int action, int entry, ItemSt
     // Statistics view
     /** Falling stock period: {@code arg} 0 = 10 minutes, 1 = 1 hour, 2 = 1 day. */
     public static final int STATS_PERIOD = 30;
+    /** Settings: turn one kind of alert on or off (arg: the kind). */
+    public static final int ALERT_TOGGLE = 31;
+    /** Map: locate the block at an offset from the map's origin (entry: dx, arg: dy, text: dz). */
+    public static final int MAP_LOCATE = 32;
+    // Tools: loadouts and home spots
+    /** Save the hotbar as a new loadout (text: its name). */
+    public static final int LOADOUT_NEW = 40;
+    /** Fill the hotbar from loadout {@code entry}. */
+    public static final int LOADOUT_EQUIP = 41;
+    public static final int LOADOUT_DELETE = 42;
+    /** Overwrite loadout {@code entry} with the hotbar as it is now. */
+    public static final int LOADOUT_SAVE = 43;
+    public static final int LOADOUT_RENAME = 44;
+    /** Put every carried tool that has a home spot back in it. */
+    public static final int RETURN_ALL = 45;
+    /** Take rack tool {@code entry} of the Loadouts view into the inventory. */
+    public static final int RACK_TAKE = 46;
+    // Wireless Terminal page
+    /** Take {@code arg} of the {@code expected} item (at most a stack) into the inventory. */
+    public static final int TERM_TAKE = 50;
+    /** Store the carried stack in ME storage. */
+    public static final int TERM_STORE = 51;
+    /** Craft {@code arg} of the {@code expected} item. */
+    public static final int TERM_CRAFT = 52;
 
     public TabletActionPayload(int containerId, int action, int entry, ItemStack expected, int arg) {
         this(containerId, action, entry, expected, arg, "");

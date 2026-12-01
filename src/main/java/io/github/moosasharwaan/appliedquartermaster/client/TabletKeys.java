@@ -24,6 +24,10 @@ public final class TabletKeys {
     public static final KeyMapping OPEN_TABLET = new KeyMapping("key.appliedquartermaster.open_tablet",
             InputConstants.Type.KEYSYM, InputConstants.UNKNOWN.getValue(), CATEGORY);
 
+    /** Quick swap: hold to show the tools on the network's racks, let go over one to take it. Unbound by default. */
+    public static final KeyMapping QUICK_SWAP = new KeyMapping("key.appliedquartermaster.quick_swap",
+            InputConstants.Type.KEYSYM, InputConstants.UNKNOWN.getValue(), CATEGORY);
+
     private TabletKeys() {
     }
 
@@ -31,6 +35,7 @@ public final class TabletKeys {
     public static void register(RegisterKeyMappingsEvent event) {
         event.registerCategory(CATEGORY);
         event.register(OPEN_TABLET);
+        event.register(QUICK_SWAP);
     }
 
     @SubscribeEvent
@@ -41,5 +46,22 @@ public final class TabletKeys {
                 ClientPacketDistributor.sendToServer(new OpenTabletPayload(mc.player.isShiftKeyDown()));
             }
         }
+        while (QUICK_SWAP.consumeClick()) {
+            if (mc.player != null && mc.screen == null) {
+                QuickSwapScreen.waiting = true;
+                ClientPacketDistributor.sendToServer(new io.github.moosasharwaan.appliedquartermaster.network.QuickSwapPayload(
+                        io.github.moosasharwaan.appliedquartermaster.network.QuickSwapPayload.LIST, 0,
+                        net.minecraft.world.item.ItemStack.EMPTY));
+            }
+        }
+    }
+
+    /** True when the Quick swap key is a keyboard key (so letting go of it picks). */
+    static boolean quickSwapIsKeyboard() {
+        return QUICK_SWAP.getKey().getType() == InputConstants.Type.KEYSYM && !QUICK_SWAP.isUnbound();
+    }
+
+    static boolean isQuickSwapKey(int key) {
+        return quickSwapIsKeyboard() && QUICK_SWAP.getKey().getValue() == key;
     }
 }

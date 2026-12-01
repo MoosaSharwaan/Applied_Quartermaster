@@ -103,6 +103,8 @@ public final class SelfTest {
         if (step >= STEPS.size()) {
             return;
         }
+        // Advancement and recipe toasts would cover the screenshots.
+        Minecraft.getInstance().getToastManager().clear();
         if (wait > 0) {
             wait--;
             return;
@@ -211,6 +213,49 @@ public final class SelfTest {
         STEPS.add(new Step(40, () -> shot("05j_statistics")));
         STEPS.add(new Step(5, () -> server(p -> action(p, TabletActionPayload.STATS_PERIOD, 0, 2))));
         STEPS.add(new Step(30, () -> shot("05k_statistics_day")));
+        STEPS.add(new Step(5, () -> server(p -> TabletItem.openTablet(p, tabletSlot, TabletMenu.PAGE_MAP))));
+        STEPS.add(new Step(120, () -> shot("05n_network_map")));
+        // Tools: two loadouts, then equip one, then return everything home.
+        STEPS.add(new Step(5, () -> server(SelfTest::makeLoadouts)));
+        STEPS.add(new Step(5, () -> server(p -> TabletItem.openTablet(p, tabletSlot, StorageKind.TOOLS.ordinal()))));
+        STEPS.add(new Step(30, () -> shot("05o_tools_loadouts")));
+        STEPS.add(new Step(5, () -> server(p -> action(p, TabletActionPayload.LOADOUT_EQUIP, 0, 0))));
+        STEPS.add(new Step(5, () -> server(p -> AppliedQuartermaster.LOGGER.info("SELFTEST equip: hotbar {}", hotbar(p)))));
+        STEPS.add(new Step(30, () -> shot("05p_tools_equipped")));
+        STEPS.add(new Step(5, () -> server(p -> action(p, TabletActionPayload.RETURN_ALL, -1, 0))));
+        STEPS.add(new Step(5, () -> server(p -> AppliedQuartermaster.LOGGER.info("SELFTEST return all: hotbar {}", hotbar(p)))));
+        STEPS.add(new Step(20, () -> shot("05q_tools_returned")));
+        STEPS.add(new Step(5, () -> server(ServerPlayer::closeContainer)));
+        STEPS.add(new Step(10, () -> {
+            var tools = new java.util.ArrayList<ItemStack>();
+            tools.add(new ItemStack(Items.NETHERITE_PICKAXE));
+            tools.add(new ItemStack(Items.IRON_AXE));
+            tools.add(new ItemStack(Items.DIAMOND_SWORD));
+            tools.add(new ItemStack(Items.BOW));
+            tools.add(new ItemStack(Items.TRIDENT));
+            tools.add(new ItemStack(Items.MACE));
+            tools.add(new ItemStack(Items.SHIELD));
+            tools.add(new ItemStack(AEItems.NETWORK_TOOL));
+            Minecraft.getInstance().setScreen(new QuickSwapScreen(tools, java.util.List.of("Mining", "Combat"), true));
+        }));
+        STEPS.add(new Step(5, () -> {
+            if (Minecraft.getInstance().screen instanceof QuickSwapScreen screen) {
+                screen.pointAt(1);
+            }
+        }));
+        STEPS.add(new Step(15, () -> shot("05r_quick_swap")));
+        STEPS.add(new Step(5, () -> {
+            Minecraft.getInstance().setScreen(null);
+            server(p -> {
+                p.getInventory().setSelectedSlot(tabletSlot == 0 ? 1 : 0);
+                var grid = io.github.moosasharwaan.appliedquartermaster.tablet.TabletNetwork.find(p,
+                        p.getInventory().getItem(tabletSlot)).grid();
+                boolean ok = grid != null && io.github.moosasharwaan.appliedquartermaster.tablet.ToolHoming.swapIntoHand(grid, p,
+                        new ItemStack(Items.IRON_AXE));
+                AppliedQuartermaster.LOGGER.info("SELFTEST quick swap: ok={} hand={}", ok, p.getMainHandItem());
+                p.getInventory().setSelectedSlot(tabletSlot);
+            });
+        }));
         STEPS.add(new Step(5, () -> server(p -> TabletItem.openTablet(p, tabletSlot, TabletMenu.PAGE_HOME))));
         STEPS.add(new Step(40, () -> shot("05l_home_with_alerts")));
         STEPS.add(new Step(5, () -> {
@@ -224,6 +269,59 @@ public final class SelfTest {
                 screen.showAlerts(false);
             }
         }));
+        // The Wireless Terminal app in the tablet's own grid: pick an item, take a stack of it.
+        STEPS.add(new Step(5, () -> server(SelfTest::buildCrafting)));
+        STEPS.add(new Step(60, () -> server(p -> TabletItem.openTablet(p, tabletSlot, TabletMenu.PAGE_TERMINAL))));
+        STEPS.add(new Step(40, () -> {
+            if (Minecraft.getInstance().screen instanceof TabletScreen screen) {
+                screen.selectTerminalItem(0);
+            }
+        }));
+        STEPS.add(new Step(10, () -> shot("06a_tablet_terminal")));
+        STEPS.add(new Step(5, () -> server(p -> {
+            if (p.containerMenu instanceof TabletMenu menu) {
+                int before = p.getInventory().countItem(Items.COBBLESTONE);
+                menu.handleAction(p, new TabletActionPayload(menu.containerId, TabletActionPayload.TERM_TAKE, -1,
+                        new ItemStack(Items.COBBLESTONE), 64));
+                AppliedQuartermaster.LOGGER.info("SELFTEST terminal take: cobblestone {} -> {}", before,
+                        p.getInventory().countItem(Items.COBBLESTONE));
+                menu.handleAction(p, new TabletActionPayload(menu.containerId, TabletActionPayload.TERM_CRAFT, -1,
+                        new ItemStack(Items.IRON_BLOCK), 2));
+            }
+        })));
+        STEPS.add(new Step(5, () -> server(p -> {
+            var grid = io.github.moosasharwaan.appliedquartermaster.tablet.TabletNetwork.find(p,
+                    p.getInventory().getItem(tabletSlot)).grid();
+            if (grid == null) {
+                return;
+            }
+            var block = appeng.api.stacks.AEItemKey.of(Items.IRON_BLOCK);
+            var ingot = appeng.api.stacks.AEItemKey.of(Items.IRON_INGOT);
+            AppliedQuartermaster.LOGGER.info("SELFTEST crafting: patterns for iron block {}, ingots stored {}, cpus {}",
+                    grid.getCraftingService().getCraftingFor(block).size(),
+                    grid.getStorageService().getCachedInventory().get(ingot), grid.getCraftingService().getCpus().size());
+            testPlan = io.github.moosasharwaan.appliedquartermaster.tablet.TerminalService.plan(grid, p,
+                    new ItemStack(Items.IRON_BLOCK), 2);
+        })));
+        STEPS.add(new Step(40, () -> server(p -> {
+            try {
+                if (testPlan == null || !testPlan.isDone()) {
+                    AppliedQuartermaster.LOGGER.error("SELFTEST crafting plan not done: {}", testPlan);
+                    return;
+                }
+                var plan = testPlan.get();
+                AppliedQuartermaster.LOGGER.info("SELFTEST crafting plan: simulation={} used={} missing={} emitted={} patterns={}",
+                        plan.simulation(), plan.usedItems(), plan.missingItems(), plan.emittedItems(), plan.patternTimes().size());
+            } catch (Exception e) {
+                AppliedQuartermaster.LOGGER.error("SELFTEST crafting plan failed", e);
+            }
+        })));
+        STEPS.add(new Step(10, () -> {
+            if (Minecraft.getInstance().screen instanceof TabletScreen screen) {
+                screen.selectTerminalItem(new ItemStack(Items.IRON_BLOCK));
+            }
+        }));
+        STEPS.add(new Step(50, () -> shot("06b_tablet_terminal_crafting")));
         STEPS.add(new Step(5, () -> server(p -> TabletItem.openModule(p, tabletSlot, 0))));
         STEPS.add(new Step(40, () -> shot("06_terminal_from_tablet")));
         STEPS.add(new Step(5, () -> ClientPacketDistributor.sendToServer(new ReturnToTabletPayload())));
@@ -402,6 +500,7 @@ public final class SelfTest {
     }
 
     private static void shot(String name) {
+        Minecraft.getInstance().getToastManager().clear();
         var mc = Minecraft.getInstance();
         Screenshot.grab(mc.gameDirectory, "aq_" + name + ".png", mc.getMainRenderTarget(), 1,
                 message -> AppliedQuartermaster.LOGGER.info("SELFTEST screenshot {}: {}", name, message.getString()));
@@ -478,6 +577,56 @@ public final class SelfTest {
         menu.handleAction(player, new TabletActionPayload(
                 menu.containerId, TabletActionPayload.STORE, -1, ItemStack.EMPTY, 0));
         AppliedQuartermaster.LOGGER.info("SELFTEST store: carried now={}", menu.getCarried());
+    }
+
+    /** A one-block crafting CPU and a pattern provider with a processing pattern: 9 iron ingots to an iron block. */
+    private static void buildCrafting(ServerPlayer player) {
+        var level = player.level();
+        var cpu = origin.below(2);
+        level.setBlock(cpu, AEBlocks.CRAFTING_STORAGE_1K.block().defaultBlockState(), 3);
+        var provider = cpu.below();
+        level.setBlock(provider, AEBlocks.PATTERN_PROVIDER.block().defaultBlockState(), 3);
+        var pattern = appeng.api.crafting.PatternDetailsHelper.encodeProcessingPattern(
+                java.util.List.of(new appeng.api.stacks.GenericStack(appeng.api.stacks.AEItemKey.of(Items.IRON_INGOT), 9)),
+                java.util.List.of(new appeng.api.stacks.GenericStack(appeng.api.stacks.AEItemKey.of(Items.IRON_BLOCK), 1)));
+        if (level.getBlockEntity(provider) instanceof appeng.blockentity.crafting.PatternProviderBlockEntity be) {
+            be.getLogic().getPatternInv().addItems(pattern);
+            AppliedQuartermaster.LOGGER.info("SELFTEST crafting: provider has pattern={}", !be.getLogic().getPatternInv().getStackInSlot(0).isEmpty());
+        } else {
+            AppliedQuartermaster.LOGGER.error("SELFTEST crafting: no pattern provider at {}", provider);
+        }
+    }
+
+    private static java.util.concurrent.Future<appeng.api.networking.crafting.ICraftingPlan> testPlan;
+
+    private static void makeLoadouts(ServerPlayer player) {
+        var tablet = player.getInventory().getItem(tabletSlot);
+        int first = tabletSlot == 0 ? 1 : 0;
+        var mining = new java.util.ArrayList<ItemStack>();
+        var combat = new java.util.ArrayList<ItemStack>();
+        for (int i = 0; i < 9; i++) {
+            mining.add(ItemStack.EMPTY);
+            combat.add(ItemStack.EMPTY);
+        }
+        mining.set(first, new ItemStack(Items.NETHERITE_PICKAXE));
+        mining.set(first + 1, new ItemStack(Items.IRON_AXE));
+        mining.set(first + 2, new ItemStack(AEItems.NETWORK_TOOL));
+        mining.set(first + 3, new ItemStack(Items.COBBLESTONE, 32));
+        combat.set(first, new ItemStack(Items.TRIDENT));
+        combat.set(first + 1, new ItemStack(Items.BOW));
+        combat.set(8, new ItemStack(Items.SHIELD));
+        io.github.moosasharwaan.appliedquartermaster.tablet.Loadout.write(tablet, java.util.List.of(
+                new io.github.moosasharwaan.appliedquartermaster.tablet.Loadout("Mining", mining),
+                new io.github.moosasharwaan.appliedquartermaster.tablet.Loadout("Combat", combat)));
+    }
+
+    private static String hotbar(ServerPlayer player) {
+        var sb = new StringBuilder();
+        for (int i = 0; i < 9; i++) {
+            var stack = player.getInventory().getItem(i);
+            sb.append(i + 1).append('=').append(stack.isEmpty() ? "-" : stack.getCount() + "x" + stack.getItem()).append(' ');
+        }
+        return sb.toString();
     }
 
     /** Opens the device list for the kind with the given name on the Devices page. */

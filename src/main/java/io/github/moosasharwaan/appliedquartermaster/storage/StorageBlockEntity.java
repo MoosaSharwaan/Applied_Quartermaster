@@ -50,6 +50,11 @@ public abstract class StorageBlockEntity extends BlockEntity implements IInWorld
 
     private final StorageKind kind;
     private final NonNullList<ItemStack> items = NonNullList.withSize(StorageKind.SLOTS, ItemStack.EMPTY);
+    /**
+     * Home spots: a copy of the tool that was taken out of each empty slot with the tablet. The slot is kept free
+     * for it ("with you"), and the tool goes back there when it is stored or returned.
+     */
+    private final NonNullList<ItemStack> homes = NonNullList.withSize(StorageKind.SLOTS, ItemStack.EMPTY);
     private final IManagedGridNode mainNode;
     private boolean unloading;
 
@@ -89,12 +94,78 @@ public abstract class StorageBlockEntity extends BlockEntity implements IInWorld
 
     public void setItem(int slot, ItemStack stack) {
         items.set(slot, stack);
+        if (!stack.isEmpty()) {
+            homes.set(slot, ItemStack.EMPTY);
+        }
         onContentsChanged();
     }
 
+    /** The tool whose home this empty slot is, or empty. */
+    public ItemStack getHome(int slot) {
+        return items.get(slot).isEmpty() ? homes.get(slot) : ItemStack.EMPTY;
+    }
+
+    /** Takes the item out of a slot and keeps the slot as its home spot. */
+    public ItemStack takeKeepingHome(int slot) {
+        var stack = items.get(slot);
+        if (stack.isEmpty()) {
+            return ItemStack.EMPTY;
+        }
+        items.set(slot, ItemStack.EMPTY);
+        homes.set(slot, stack.copyWithCount(1));
+        onContentsChanged();
+        return stack;
+    }
+
+    /** Forgets a home spot (the slot becomes an ordinary free spot). */
+    public void clearHome(int slot) {
+        if (!homes.get(slot).isEmpty()) {
+            homes.set(slot, ItemStack.EMPTY);
+            setChanged();
+        }
+    }
+
+    /** The empty slot that is this tool's home, or -1. */
+    public int homeSlotFor(ItemStack stack) {
+        for (int i = 0; i < items.size(); i++) {
+            if (items.get(i).isEmpty() && isSameTool(homes.get(i), stack)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /** Same item, and the same name and enchantments (wear does not matter). */
+    public static boolean isSameTool(ItemStack a, ItemStack b) {
+        if (a.isEmpty() || b.isEmpty() || !ItemStack.isSameItem(a, b)) {
+            return false;
+        }
+        return java.util.Objects.equals(a.get(net.minecraft.core.component.DataComponents.CUSTOM_NAME),
+                b.get(net.minecraft.core.component.DataComponents.CUSTOM_NAME))
+                && java.util.Objects.equals(a.get(net.minecraft.core.component.DataComponents.ENCHANTMENTS),
+                b.get(net.minecraft.core.component.DataComponents.ENCHANTMENTS));
+    }
+
+    /** A free slot that is nobody's home; or, when there is none, any free slot. -1 when full. */
     public int firstFreeSlot() {
+        int reserved = -1;
         for (int i = 0; i < items.size(); i++) {
             if (items.get(i).isEmpty()) {
+                if (homes.get(i).isEmpty()) {
+                    return i;
+                }
+                if (reserved < 0) {
+                    reserved = i;
+                }
+            }
+        }
+        return reserved;
+    }
+
+    /** A free slot that is nobody's home, or -1. */
+    public int firstUnreservedSlot() {
+        for (int i = 0; i < items.size(); i++) {
+            if (items.get(i).isEmpty() && homes.get(i).isEmpty()) {
                 return i;
             }
         }
@@ -194,6 +265,11 @@ public abstract class StorageBlockEntity extends BlockEntity implements IInWorld
         super.loadAdditional(input);
         items.clear();
         ContainerHelper.loadAllItems(input, items);
+        homes.clear();
+        var savedHomes = input.read("homes", ItemStack.OPTIONAL_CODEC.listOf()).orElse(java.util.List.of());
+        for (int i = 0; i < Math.min(savedHomes.size(), homes.size()); i++) {
+            homes.set(i, savedHomes.get(i));
+        }
         mainNode.deserialize(input);
     }
 
@@ -201,6 +277,13 @@ public abstract class StorageBlockEntity extends BlockEntity implements IInWorld
     protected void saveAdditional(ValueOutput output) {
         super.saveAdditional(output);
         ContainerHelper.saveAllItems(output, items);
+        boolean anyHome = false;
+        for (var home : homes) {
+            anyHome |= !home.isEmpty();
+        }
+        if (anyHome) {
+            output.store("homes", ItemStack.OPTIONAL_CODEC.listOf(), java.util.List.copyOf(homes));
+        }
         mainNode.serialize(output);
     }
 }

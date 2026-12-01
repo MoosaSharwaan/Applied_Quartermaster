@@ -32,6 +32,20 @@ public final class NetworkStats {
     }
 
     public static NetworkStatsPayload build(int containerId, IGrid grid, int period, long now) {
+        return build(containerId, grid, period, now, io.github.moosasharwaan.appliedquartermaster.tablet.TabletModules.DEFAULT_ALERTS);
+    }
+
+    public static NetworkStatsPayload build(int containerId, IGrid grid, int period, long now, int alertMask) {
+        boolean devicesOn = io.github.moosasharwaan.appliedquartermaster.tablet.TabletModules.alertOn(alertMask,
+                io.github.moosasharwaan.appliedquartermaster.tablet.TabletModules.ALERT_DEVICES);
+        boolean stockOn = io.github.moosasharwaan.appliedquartermaster.tablet.TabletModules.alertOn(alertMask,
+                io.github.moosasharwaan.appliedquartermaster.tablet.TabletModules.ALERT_STOCK);
+        boolean energyOn = io.github.moosasharwaan.appliedquartermaster.tablet.TabletModules.alertOn(alertMask,
+                io.github.moosasharwaan.appliedquartermaster.tablet.TabletModules.ALERT_ENERGY);
+        boolean cellsOn = io.github.moosasharwaan.appliedquartermaster.tablet.TabletModules.alertOn(alertMask,
+                io.github.moosasharwaan.appliedquartermaster.tablet.TabletModules.ALERT_CELLS);
+        boolean farmsOn = io.github.moosasharwaan.appliedquartermaster.tablet.TabletModules.alertOn(alertMask,
+                io.github.moosasharwaan.appliedquartermaster.tablet.TabletModules.ALERT_FARMS);
         // Cells in drives and ME Chests
         long usedBytes = 0;
         long totalBytes = 0;
@@ -154,8 +168,19 @@ public final class NetworkStats {
             if (state != DevicesViewPayload.NO_CHANNEL && state != DevicesViewPayload.NO_POWER) {
                 continue;
             }
-            // Farms being off is the player's choice; their blocks are left out of alerts.
-            if (device.name().contains("Farm Controller") || device.name().contains("Redstone Plate")) {
+            // A farm stopping is its own alert (off by default): a farm that is off is usually the player's choice.
+            if (device.name().contains("Redstone Plate")) {
+                continue;
+            }
+            if (device.name().contains("Farm Controller")) {
+                if (farmsOn && device.pos() != null) {
+                    alerts.add(new NetworkStatsPayload.Alert(NetworkStatsPayload.FAULT, "gui.appliedquartermaster.alert.farm_stopped",
+                            List.of(device.name(), device.pos().getX() + ", " + device.pos().getY() + ", " + device.pos().getZ()),
+                            device.kind().toStack(), io.github.moosasharwaan.appliedquartermaster.tablet.TabletMenu.PAGE_AUTOMATION));
+                }
+                continue;
+            }
+            if (!devicesOn) {
                 continue;
             }
             problemDevices++;
@@ -171,17 +196,18 @@ public final class NetworkStats {
                     List.of(String.valueOf(problemDevices - MAX_DEVICE_ALERTS)), net.minecraft.world.item.ItemStack.EMPTY,
                     io.github.moosasharwaan.appliedquartermaster.tablet.TabletMenu.PAGE_DEVICES));
         }
-        if (energy.getMaxStoredPower() > 0 && energy.getStoredPower() < energy.getMaxStoredPower() * 0.2) {
+        if (energyOn && energy.getMaxStoredPower() > 0 && energy.getStoredPower() < energy.getMaxStoredPower() * 0.2) {
             alerts.add(new NetworkStatsPayload.Alert(NetworkStatsPayload.WARNING, "gui.appliedquartermaster.alert.low_energy",
                     List.of(String.valueOf(Math.round(energy.getStoredPower() * 100 / energy.getMaxStoredPower()))),
                     net.minecraft.world.item.ItemStack.EMPTY, io.github.moosasharwaan.appliedquartermaster.tablet.TabletMenu.PAGE_STATS));
         }
-        if (fullCells > 0) {
+        if (cellsOn && fullCells > 0) {
             alerts.add(new NetworkStatsPayload.Alert(NetworkStatsPayload.WARNING, "gui.appliedquartermaster.alert.full_cells",
                     List.of(String.valueOf(fullCells)), net.minecraft.world.item.ItemStack.EMPTY,
                     io.github.moosasharwaan.appliedquartermaster.tablet.TabletMenu.PAGE_STATS));
         }
-        var soon = StockHistory.track(grid, now).falling(grid, now, PERIODS[1], MAX_STOCK_ALERTS);
+        var soon = stockOn ? StockHistory.track(grid, now).falling(grid, now, PERIODS[1], MAX_STOCK_ALERTS)
+                : new StockHistory.Result(List.of(), 0, false);
         for (var f : soon.items()) {
             if (f.minutesToEmpty() <= SOON_MINUTES) {
                 alerts.add(new NetworkStatsPayload.Alert(NetworkStatsPayload.WARNING,

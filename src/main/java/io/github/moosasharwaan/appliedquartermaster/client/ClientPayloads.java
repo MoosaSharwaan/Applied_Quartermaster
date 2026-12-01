@@ -19,6 +19,27 @@ public final class ClientPayloads {
         }
     }
 
+    public static void onTools(io.github.moosasharwaan.appliedquartermaster.network.ToolsViewPayload payload) {
+        var player = Minecraft.getInstance().player;
+        if (player != null && player.containerMenu instanceof TabletMenu menu && menu.containerId == payload.containerId()) {
+            menu.receiveTools(payload);
+        }
+    }
+
+    public static void onTerminal(io.github.moosasharwaan.appliedquartermaster.network.TerminalViewPayload payload) {
+        var player = Minecraft.getInstance().player;
+        if (player != null && player.containerMenu instanceof TabletMenu menu && menu.containerId == payload.containerId()) {
+            menu.receiveTerminal(payload);
+        }
+    }
+
+    public static void onMap(io.github.moosasharwaan.appliedquartermaster.network.NetworkMapPayload payload) {
+        var player = Minecraft.getInstance().player;
+        if (player != null && player.containerMenu instanceof TabletMenu menu && menu.containerId == payload.containerId()) {
+            menu.receiveMap(payload);
+        }
+    }
+
     public static void onDevices(DevicesViewPayload payload) {
         var player = Minecraft.getInstance().player;
         if (player != null && player.containerMenu instanceof TabletMenu menu && menu.containerId == payload.containerId()) {

@@ -146,6 +146,30 @@ public final class TabletModules {
         }
     }
 
+    /** Alert kinds (bits of the tablet's alert setting). */
+    public static final int ALERT_DEVICES = 0;
+    public static final int ALERT_STOCK = 1;
+    public static final int ALERT_ENERGY = 2;
+    public static final int ALERT_CELLS = 3;
+    public static final int ALERT_FARMS = 4;
+    public static final int ALERT_KINDS = 5;
+    /** Everything on except farms: a farm that is off is usually the player's choice. */
+    public static final int DEFAULT_ALERTS = 0b01111;
+
+    public static int getAlerts(ItemStack tablet) {
+        return tablet.getOrDefault(ModComponents.TABLET_ALERTS, DEFAULT_ALERTS);
+    }
+
+    public static boolean alertOn(int mask, int kind) {
+        return (mask & (1 << kind)) != 0;
+    }
+
+    public static void toggleAlert(ItemStack tablet, int kind) {
+        if (kind >= 0 && kind < ALERT_KINDS) {
+            tablet.set(ModComponents.TABLET_ALERTS, getAlerts(tablet) ^ (1 << kind));
+        }
+    }
+
     /** View size per storage app: 0 = Large, 1 = Medium, 2 = Small. */
     public static int getViewSize(ItemStack tablet, StorageKind kind) {
         int packed = tablet.getOrDefault(ModComponents.TABLET_VIEW_SIZES, 0);

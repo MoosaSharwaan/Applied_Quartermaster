@@ -25,7 +25,14 @@ public record ReturnToTabletPayload() implements CustomPacketPayload {
         if (context.player() instanceof ServerPlayer player
                 && player.containerMenu instanceof AEBaseMenu menu
                 && menu.getLocator() instanceof TabletModuleLocator locator) {
-            TabletItem.openTablet(player, locator.tabletSlot(), io.github.moosasharwaan.appliedquartermaster.tablet.TabletMenu.PAGE_HOME);
+            // AE2's own terminals came from the tablet's Wireless Terminal page: go back there.
+            var module = io.github.moosasharwaan.appliedquartermaster.tablet.TabletModules.get(
+                    io.github.moosasharwaan.appliedquartermaster.tablet.TabletSlots.get(player, locator.tabletSlot()), locator.moduleSlot());
+            boolean ownGrid = module.is(appeng.core.definitions.AEItems.WIRELESS_TERMINAL.asItem())
+                    || module.is(appeng.core.definitions.AEItems.WIRELESS_CRAFTING_TERMINAL.asItem());
+            TabletItem.openTablet(player, locator.tabletSlot(), ownGrid
+                    ? io.github.moosasharwaan.appliedquartermaster.tablet.TabletMenu.PAGE_TERMINAL
+                    : io.github.moosasharwaan.appliedquartermaster.tablet.TabletMenu.PAGE_HOME);
         }
     }
 }

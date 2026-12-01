@@ -34,6 +34,16 @@ public final class ModComponents {
             builder -> builder.persistent(ItemContainerContents.CODEC)
                     .networkSynchronized(ItemContainerContents.STREAM_CODEC));
 
+    /** Which alerts the tablet shows: one bit per kind (see {@code TabletModules.ALERT_*}); absent means the default set. */
+    public static final DataComponentType<Integer> TABLET_ALERTS = register("tablet_alerts",
+            builder -> builder.persistent(Codec.INT).networkSynchronized(ByteBufCodecs.VAR_INT));
+
+    /** Saved hotbars ("loadouts") for the Tools app. */
+    public static final DataComponentType<java.util.List<io.github.moosasharwaan.appliedquartermaster.tablet.Loadout>> TABLET_LOADOUTS =
+            register("tablet_loadouts", builder -> builder
+                    .persistent(io.github.moosasharwaan.appliedquartermaster.tablet.Loadout.LIST_CODEC)
+                    .networkSynchronized(io.github.moosasharwaan.appliedquartermaster.tablet.Loadout.LIST_STREAM_CODEC));
+
     private ModComponents() {
     }
 

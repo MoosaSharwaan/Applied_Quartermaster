@@ -2,6 +2,7 @@ package io.github.moosasharwaan.appliedquartermaster.client;
 
 import io.github.moosasharwaan.appliedquartermaster.AppliedQuartermaster;
 import io.github.moosasharwaan.appliedquartermaster.network.DevicesViewPayload;
+import io.github.moosasharwaan.appliedquartermaster.network.NetworkMapPayload;
 import io.github.moosasharwaan.appliedquartermaster.network.NetworkStatsPayload;
 import io.github.moosasharwaan.appliedquartermaster.network.TabletActionPayload;
 import io.github.moosasharwaan.appliedquartermaster.registry.ModItems;
@@ -134,6 +135,9 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
     private final List<Cell> cells = new ArrayList<>();
     private int builtVersion = -1;
     private String builtSearch = "";
+    /** Network devices: show only kinds / devices that have a problem. */
+    private boolean problemsOnly;
+    private boolean builtProblems;
     private int builtSize = -1;
     private EditBox search;
     private EditBox rename;
@@ -194,8 +198,20 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
         return page() == TabletMenu.PAGE_STATS;
     }
 
+    private boolean isMap() {
+        return page() == TabletMenu.PAGE_MAP;
+    }
+
+    private boolean isTerminal() {
+        return page() == TabletMenu.PAGE_TERMINAL;
+    }
+
+    private boolean hasSearch() {
+        return hasGrid() || isTerminal();
+    }
+
     private boolean isNetwork() {
-        return isDevices() || isStats();
+        return isDevices() || isStats() || isMap();
     }
 
     private boolean inDeviceList() {
@@ -208,9 +224,16 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
         return isFarms() && view != null && view.inFarm();
     }
 
+    /** The Tools app opens on Loadouts; Rack is the plain grid of the Tool Racks. Remembered while the game runs. */
+    private static boolean toolsLoadouts = true;
+
+    private boolean isLoadouts() {
+        return kind() == StorageKind.TOOLS && toolsLoadouts;
+    }
+
     /** Pages that show a grid or list of cells. */
     private boolean hasGrid() {
-        return kind() != null || isFarms() || isDevices();
+        return (kind() != null && !isLoadouts()) || isFarms() || isDevices();
     }
 
     private boolean hasPockets() {
@@ -367,7 +390,7 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
             slot.y = pocketsExpanded ? top + 3 * 18 + 2 : top;
         }
         if (search != null) {
-            search.visible = hasGrid();
+            search.visible = hasSearch();
             search.setX(leftPos + searchX() + 4);
             search.setY(topPos + appbarY() + 6);
             if (!search.visible) {
@@ -411,9 +434,9 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
 
     private boolean isOpen(App app) {
         if (app.module() >= 0) {
-            return false;
+            return isTerminal() && terminalModule() == app.module();
         }
-        return page() == app.page() || (app.page() == TabletMenu.PAGE_DEVICES && isStats());
+        return page() == app.page() || (app.page() == TabletMenu.PAGE_DEVICES && (isStats() || isMap()));
     }
 
     private boolean isLocked(App app) {
@@ -448,8 +471,33 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
         return app.module() >= 0 ? menu.getModule(app.module()).getHoverName() : pageTitle(app.page());
     }
 
+    /** The terminal module the Wireless Terminal page belongs to. */
+    private int terminalModule = -1;
+
+    /** AE2's Wireless (Crafting) Terminal opens in the tablet's own grid; other terminals open their own screen. */
+    private boolean opensInTablet(int module) {
+        var stack = menu.getModule(module);
+        return stack.is(appeng.core.definitions.AEItems.WIRELESS_TERMINAL.asItem())
+                || stack.is(appeng.core.definitions.AEItems.WIRELESS_CRAFTING_TERMINAL.asItem());
+    }
+
+    private int terminalModule() {
+        if (terminalModule >= 0 && !menu.getModule(terminalModule).isEmpty()) {
+            return terminalModule;
+        }
+        for (int i = 0; i < TabletModules.SLOTS; i++) {
+            if (!menu.getModule(i).isEmpty() && opensInTablet(i)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
     private void openApp(App app) {
-        if (app.module() >= 0) {
+        if (app.module() >= 0 && opensInTablet(app.module())) {
+            terminalModule = app.module();
+            switchPage(TabletMenu.PAGE_TERMINAL);
+        } else if (app.module() >= 0) {
             press(TabletMenu.BUTTON_OPEN + app.module());
         } else {
             switchPage(app.page());
@@ -478,11 +526,12 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
             relayout();
         }
         String text = search == null ? "" : search.getValue().trim().toLowerCase(Locale.ROOT);
-        if (builtVersion == menu.getViewVersion() && text.equals(builtSearch)) {
+        if (builtVersion == menu.getViewVersion() && text.equals(builtSearch) && builtProblems == problemsOnly) {
             return;
         }
         builtVersion = menu.getViewVersion();
         builtSearch = text;
+        builtProblems = problemsOnly;
         cells.clear();
         if (isDevices()) {
             var view = menu.getDevices();
@@ -490,6 +539,9 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
                 var list = new ArrayList<Cell>();
                 for (int i = 0; i < view.entries().size(); i++) {
                     var e = view.entries().get(i);
+                    if (problemsOnly && (view.inType() ? e.state() == DevicesViewPayload.ACTIVE : e.active() >= e.count())) {
+                        continue;
+                    }
                     String key = view.inType() ? e.pos().getX() + ", " + e.pos().getY() + ", " + e.pos().getZ() : e.name();
                     if (text.isEmpty() || key.toLowerCase(Locale.ROOT).contains(text)
                             || e.name().toLowerCase(Locale.ROOT).contains(text)) {
@@ -607,10 +659,16 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
                 drawNoNetwork(g, x, y, mx, my, message);
             } else if (isStats()) {
                 drawStats(g, x, y, mx, my);
+            } else if (isMap()) {
+                drawMap(g, x, y, mx, my);
             } else if (isDevices()) {
                 drawDevices(g, x, y, mx, my);
             } else if (isFarms()) {
                 drawFarms(g, x, y, mx, my);
+            } else if (isTerminal()) {
+                drawTerminal(g, x, y, mx, my);
+            } else if (isLoadouts() && menu.isUnlocked(StorageKind.TOOLS)) {
+                drawLoadouts(g, x, y, mx, my);
             } else {
                 drawStorage(g, x, y, mx, my);
             }
@@ -816,7 +874,10 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
 
     private int toolCount() {
         if (kind() != null) {
-            return 3;
+            return isLoadouts() ? 0 : 3;
+        }
+        if (isTerminal()) {
+            return 1;
         }
         return isFarms() && inFarm() ? 0 : hasGrid() ? 1 : 0;
     }
@@ -851,9 +912,13 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
             var view = menu.getAutomation();
             icon = view.titleIcon();
             title = view.title();
+        } else if (isTerminal() && terminalModule() >= 0) {
+            icon = menu.getModule(terminalModule());
+            title = icon.getHoverName().getString();
+            count = headerCount();
         } else {
-            icon = isSettings() ? ItemStack.EMPTY : pageIcon(isStats() ? TabletMenu.PAGE_DEVICES : page());
-            title = pageTitle(isStats() ? TabletMenu.PAGE_DEVICES : page()).getString();
+            icon = isSettings() ? ItemStack.EMPTY : pageIcon(isNetwork() ? TabletMenu.PAGE_DEVICES : page());
+            title = pageTitle(isNetwork() ? TabletMenu.PAGE_DEVICES : page()).getString();
             count = headerCount();
         }
         int tx = x + titleX();
@@ -863,18 +928,33 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
             g.item(icon, tx, by + 2);
         }
         int textX = tx + 19;
-        int maxTitle = (isNetwork() && !inDeviceList() ? 52 : 150);
+        int maxTitle = (segmentLabels() != null ? 52 : 150);
         g.text(font, shortName(title, maxTitle), textX, by + 6, TEXT_STRONG, false);
         int after = textX + Math.min(font.width(title), maxTitle) + 6;
 
-        if (isNetwork() && !inDeviceList()) {
-            // Devices | Statistics switch.
-            String a = Component.translatable("gui.appliedquartermaster.network.devices").getString();
-            String b = Component.translatable("gui.appliedquartermaster.network.statistics").getString();
-            int wa = font.width(a) + 10;
-            int wb = font.width(b) + 10;
-            segmented(g, x + after, y + toolY(), new String[] {a, b}, new int[] {wa, wb}, isDevices() ? 0 : 1, mx - after, my - toolY());
-            after += wa + wb + 8;
+        if (segmentLabels() != null) {
+            // Devices | Map | Statistics, or Loadouts | Rack.
+            String[] labels = segmentLabels();
+            int[] widths = new int[labels.length];
+            int total = 0;
+            for (int i = 0; i < labels.length; i++) {
+                widths[i] = font.width(labels[i]) + 10;
+                total += widths[i];
+            }
+            int selected = isTerminal() ? termSort : kind() == StorageKind.TOOLS ? (toolsLoadouts ? 0 : 1) : isDevices() ? 0 : isMap() ? 1 : 2;
+            if (isTerminal()) {
+                // Amount | Name | Mod, then a separate Craftable filter chip.
+                int sortW = widths[0] + widths[1] + widths[2];
+                segmented(g, x + after, y + toolY(), new String[] {labels[0], labels[1], labels[2]},
+                        new int[] {widths[0], widths[1], widths[2]}, selected, mx - after, my - toolY());
+                int fx = after + sortW + 4;
+                segmented(g, x + fx, y + toolY(), new String[] {labels[3]}, new int[] {widths[3]},
+                        termCraftableOnly ? 0 : -1, mx - fx, my - toolY());
+                after += total + 12;
+            } else {
+                segmented(g, x + after, y + toolY(), labels, widths, selected, mx - after, my - toolY());
+                after += total + 8;
+            }
         } else if (inFarm()) {
             var view = menu.getAutomation();
             boolean online = view.farmOnline();
@@ -891,6 +971,24 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
             textButton(g, x + onX, y + toolY(), won, on, inside(mx, my, onX, toolY(), won, TOOL));
             textButton(g, x + offX, y + toolY(), woff, off, inside(mx, my, offX, toolY(), woff, TOOL));
         }
+        int problems = deviceProblems();
+        if (isDevices() && (problems > 0 || problemsOnly)) {
+            String label = problemsChipLabel(problems);
+            int w = font.width(label) + 14;
+            int limit = (hasGrid() ? searchX() : toolsRight()) - 6;
+            if (after + w < limit) {
+                boolean hover = inside(mx, my, after, toolY(), w, TOOL);
+                g.fill(x + after, y + toolY(), x + after + w, y + toolY() + TOOL, CASE_OUTLINE);
+                g.fill(x + after + 1, y + toolY() + 1, x + after + w - 1, y + toolY() + TOOL - 1, problemsOnly ? PURPLE : hover ? 0xFF4A2A2A : 0xFF3A2626);
+                statusIcon(g, x + after + 3, y + toolY() + 4, problemsOnly ? 0 : 2);
+                g.text(font, label, x + after + 12, y + toolY() + 3, problemsOnly ? TEXT : RED_TEXT, false);
+                chipX = after;
+                chipW = w;
+                count = "";
+            }
+        } else {
+            chipW = 0;
+        }
         if (!count.isEmpty()) {
             int limit = (hasGrid() ? searchX() : toolsRight()) - 6;
             int w = (int) (font.width(count) * SMALL);
@@ -904,21 +1002,54 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
         }
 
         // Search box and tools.
-        if (hasGrid()) {
+        if (hasSearch()) {
             inset(g, x + searchX(), y + toolY(), SEARCH_W, TOOL, SHADOW_2);
         }
         for (int i = 0; i < toolCount(); i++) {
             int bx = toolX(i);
             button(g, x + bx, y + toolY(), TOOL, TOOL, inside(mx, my, bx, toolY(), TOOL, TOOL), i == 1 && !showFree);
+            if (isTerminal()) {
+                pixels(g, OPEN_ICON, x + bx + 3, y + toolY() + 3, TEXT);
+                continue;
+            }
             String[] art = i == 0 ? SORT_ICONS[sort] : i == 1 ? (showFree ? FILTER_OFF : FILTER_ON) : SIZE_ICONS[size()];
             pixels(g, art, x + bx + 1, y + toolY() + 1, TEXT);
         }
         g.fill(x + sx(), by + APPBAR_H - 1, x + sx() + sw(), by + APPBAR_H, SHADOW_2);
     }
 
+    private int chipX;
+    private int chipW;
+
+    private int deviceProblems() {
+        var view = menu.getDevices();
+        if (!isDevices() || view == null) {
+            return 0;
+        }
+        int n = 0;
+        for (var e : view.entries()) {
+            n += view.inType() ? (e.state() == DevicesViewPayload.ACTIVE ? 0 : 1) : e.count() - e.active();
+        }
+        return n;
+    }
+
+    private String problemsChipLabel(int problems) {
+        return problemsOnly ? Component.translatable("gui.appliedquartermaster.devices.show_all").getString()
+                : Component.translatable("gui.appliedquartermaster.devices.show_problems", problems).getString();
+    }
+
     private String headerCount() {
         if (statusMessage() != null) {
             return "";
+        }
+        if (isTerminal()) {
+            var view = menu.getTerminal();
+            return view == null ? "" : Component.translatable("gui.appliedquartermaster.terminal.types", view.types()).getString();
+        }
+        if (isLoadouts()) {
+            var view = menu.getTools();
+            return view == null ? "" : Component.translatable("gui.appliedquartermaster.tools.on_rack_count",
+                    view.tools().size(), view.away().size()).getString();
         }
         if (kind() != null) {
             return menu.getViewItems().size() + " / " + (menu.getViewItems().size() + menu.getViewFree());
@@ -1048,7 +1179,8 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
                 : "gui.appliedquartermaster.pockets.show_all").getString();
         textButton(g, x + tx, y + ty, pocketsToggleW(), label, inside(mx, my, tx, ty, pocketsToggleW(), TOOL));
         int hx = pocketsX() + 9 * 18 + 6;
-        String hint = Component.translatable(kind() != null ? "gui.appliedquartermaster.pockets.hint_store"
+        String hint = Component.translatable(isTerminal() ? "gui.appliedquartermaster.terminal.pockets_hint"
+                : kind() != null ? "gui.appliedquartermaster.pockets.hint_store"
                 : "gui.appliedquartermaster.pockets.hint_settings").getString();
         smallWrapped(g, hint, x + hx, py + pocketsH() - 16, tx - hx - 6, 2, TEXT_DIM);
     }
@@ -1264,6 +1396,7 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
             g.fill(x + bx + 1, y + uy + 4, x + bx + 1 + w, y + uy + 12, level > 0.5 ? LIGHT_GREEN : level > 0.15 ? GOLD : LIGHT_RED);
         }
         small(g, level < 0 ? "-" : Math.round(level * 100) + "%", x + bx + 68, y + uy + 5, TEXT);
+        drawAlertSettings(g, x, y, mx, my);
         // Open key.
         int ky = uy + 26;
         if (ky + 20 < bodyY() + bodyH()) {
@@ -1272,8 +1405,50 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
                     ? Component.translatable("gui.appliedquartermaster.settings.key_unset").getString()
                     : TabletKeys.OPEN_TABLET.getTranslatedKeyMessage().getString();
             smallWrapped(g, Component.translatable("gui.appliedquartermaster.settings.key_hint", key).getString(),
-                    x + contentX() + 2, y + ky + 11, contentW() - 4, 3, TEXT_DIM);
+                    x + contentX() + 2, y + ky + 11, Math.min(contentW() - 4, 180), 3, TEXT_DIM);
         }
+    }
+
+    private static final String[] ALERT_KEYS = {"devices", "stock", "energy", "cells", "farms"};
+
+    private int alertsX() {
+        return contentX() + 186;
+    }
+
+    private int alertRowY(int i) {
+        return bodyY() + 16 + i * 14;
+    }
+
+    private void drawAlertSettings(GuiGraphicsExtractor g, int x, int y, int mx, int my) {
+        int ax = alertsX();
+        int aw = contentX() + contentW() - ax;
+        if (aw < 110) {
+            return;
+        }
+        g.text(font, Component.translatable("gui.appliedquartermaster.settings.alerts"), x + ax, y + bodyY() + 4, TEXT_STRONG, false);
+        int mask = menu.getAlertMask();
+        for (int i = 0; i < TabletModules.ALERT_KINDS; i++) {
+            int ry = alertRowY(i);
+            boolean on = TabletModules.alertOn(mask, i);
+            smallClipped(g, Component.translatable("gui.appliedquartermaster.settings.alert." + ALERT_KEYS[i]).getString(),
+                    x + ax, y + ry + 3, aw - 30, on ? TEXT : TEXT_DIM);
+            drawSwitch(g, x + ax + aw - 24, y + ry, on, false);
+        }
+    }
+
+    /** The alert switch under the mouse, or -1. */
+    private int alertSwitchAt(int mx, int my) {
+        int ax = alertsX();
+        int aw = contentX() + contentW() - ax;
+        if (aw < 110) {
+            return -1;
+        }
+        for (int i = 0; i < TabletModules.ALERT_KINDS; i++) {
+            if (inside(mx, my, ax, alertRowY(i), aw, 12)) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     private boolean onModulePin(int mx, int my, int module) {
@@ -1365,6 +1540,735 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
                 }
             }
         }
+    }
+
+    // ---------------------------------------------------------------- drawing: Wireless Terminal
+
+    private static final int TERM_CELL = 20;
+    private static final int TERM_SIDE = 150;
+    private static final int[] AMOUNT_STEPS = {1, 4, 8, 16, 32, 64, 128, 256, 512, 1024};
+    private int termSort;
+    private boolean termCraftableOnly;
+    private int termScroll;
+    private int termBuilt = -1;
+    private String termBuiltSearch = "";
+    private final List<Integer> termCells = new ArrayList<>();
+    /** The selected item (kept by item, so it survives refreshes and re-sorting). */
+    private ItemStack termSelected = ItemStack.EMPTY;
+    private int termAmount = 1;
+
+    private int termSideX() {
+        return contentX() + contentW() - TERM_SIDE;
+    }
+
+    private int termGridX() {
+        return contentX();
+    }
+
+    private int termGridY() {
+        return bodyY() + 3;
+    }
+
+    private int termCols() {
+        return Math.max(1, (termSideX() - 6 - SCROLL_W - termGridX()) / TERM_CELL);
+    }
+
+    private int termRows() {
+        return Math.max(1, (bodyH() - 6) / TERM_CELL);
+    }
+
+    private int termTakeY() {
+        return termGridY() + 40;
+    }
+
+    private int termCraftY() {
+        return termTakeY() + TOOL + 4;
+    }
+
+    private void rebuildTerminal() {
+        var view = menu.getTerminal();
+        String text = search == null ? "" : search.getValue().trim().toLowerCase(Locale.ROOT);
+        int version = menu.getViewVersion() * 31 + termSort * 7 + (termCraftableOnly ? 1 : 0);
+        if (view == null || (termBuilt == version && text.equals(termBuiltSearch))) {
+            return;
+        }
+        termBuilt = version;
+        termBuiltSearch = text;
+        termCells.clear();
+        boolean modSearch = text.startsWith("@");
+        String needle = modSearch ? text.substring(1) : text;
+        for (int i = 0; i < view.entries().size(); i++) {
+            var e = view.entries().get(i);
+            if (termCraftableOnly && !e.craftable()) {
+                continue;
+            }
+            if (!needle.isEmpty()) {
+                var id = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(e.item().getItem());
+                String hay = modSearch ? id.getNamespace() : e.item().getHoverName().getString().toLowerCase(Locale.ROOT);
+                if (!hay.contains(needle)) {
+                    continue;
+                }
+            }
+            termCells.add(i);
+        }
+        if (termSort != 0) {
+            Comparator<Integer> byName = Comparator.comparing(i -> view.entries().get(i).item().getHoverName().getString().toLowerCase(Locale.ROOT));
+            if (termSort == 2) {
+                Comparator<Integer> byMod = Comparator.comparing(i ->
+                        net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(view.entries().get(i).item().getItem()).getNamespace());
+                termCells.sort(byMod.thenComparing(byName));
+            } else {
+                termCells.sort(byName);
+            }
+        }
+    }
+
+    private int termTotalRows() {
+        return (termCells.size() + termCols() - 1) / termCols();
+    }
+
+    private void termScrollTo(int my) {
+        int total = termTotalRows() - termRows();
+        if (total > 0) {
+            double f = (my - termGridY()) / (double) (termRows() * TERM_CELL);
+            termScroll = (int) Math.round(Math.max(0, Math.min(1, f)) * total);
+        }
+    }
+
+    /** Index into the payload's entries under the mouse, or -1. */
+    private int termEntryAt(int mx, int my) {
+        if (!inside(mx, my, termGridX(), termGridY(), termCols() * TERM_CELL, termRows() * TERM_CELL)) {
+            return -1;
+        }
+        int index = (termScroll + (my - termGridY()) / TERM_CELL) * termCols() + (mx - termGridX()) / TERM_CELL;
+        return index < termCells.size() ? termCells.get(index) : -1;
+    }
+
+    private io.github.moosasharwaan.appliedquartermaster.network.TerminalViewPayload.Entry selectedEntry() {
+        var view = menu.getTerminal();
+        if (view == null || termSelected.isEmpty()) {
+            return null;
+        }
+        for (var e : view.entries()) {
+            if (ItemStack.isSameItemSameComponents(e.item(), termSelected)) {
+                return e;
+            }
+        }
+        return null;
+    }
+
+    private void tiny(GuiGraphicsExtractor g, String text, int right, int y, int color) {
+        g.pose().pushMatrix();
+        g.pose().translate(right - font.width(text) * 0.5f, y);
+        g.pose().scale(0.5f, 0.5f);
+        g.text(font, text, 0, 0, color, true);
+        g.pose().popMatrix();
+    }
+
+    private void drawTerminal(GuiGraphicsExtractor g, int x, int y, int mx, int my) {
+        var view = menu.getTerminal();
+        if (view == null) {
+            centeredMessage(g, x, y, Component.translatable("gui.appliedquartermaster.terminal.loading"));
+            return;
+        }
+        rebuildTerminal();
+        int cols = termCols();
+        int rows = termRows();
+        termScroll = Math.max(0, Math.min(termScroll, termTotalRows() - rows));
+        int gx = x + termGridX();
+        int gy = y + termGridY();
+        // Grid and scroll bar.
+        inset(g, gx - 1, gy - 1, cols * TERM_CELL + 2, rows * TERM_CELL + 2, SHADOW_2);
+        int barX = gx + cols * TERM_CELL + 3;
+        inset(g, barX, gy - 1, SCROLL_W, rows * TERM_CELL + 2, SHADOW_2);
+        int total = termTotalRows();
+        int barH = rows * TERM_CELL;
+        int knobH = Math.max(10, total <= rows ? barH : barH * rows / total);
+        int knobY = total <= rows ? 0 : (barH - knobH) * termScroll / (total - rows);
+        raised(g, barX + 1, gy + knobY, SCROLL_W - 2, knobH, total <= rows ? SLOT : FACE);
+        int hover = termEntryAt(mx, my);
+        var selected = selectedEntry();
+        for (int r = 0; r < rows; r++) {
+            for (int c = 0; c < cols; c++) {
+                int index = (termScroll + r) * cols + c;
+                int cx = gx + c * TERM_CELL;
+                int cy = gy + r * TERM_CELL;
+                g.fill(cx + 1, cy + 1, cx + TERM_CELL - 1, cy + TERM_CELL - 1, SLOT);
+                if (index >= termCells.size()) {
+                    continue;
+                }
+                var e = view.entries().get(termCells.get(index));
+                boolean isSelected = selected != null && e == selected;
+                if (isSelected) {
+                    g.fill(cx + 1, cy + 1, cx + TERM_CELL - 1, cy + TERM_CELL - 1, SELECT);
+                    g.outline(cx, cy, TERM_CELL, TERM_CELL, PURPLE_LIGHT);
+                } else if (termCells.get(index) == hover) {
+                    g.fill(cx + 1, cy + 1, cx + TERM_CELL - 1, cy + TERM_CELL - 1, BUTTON_HOVER);
+                }
+                g.item(e.item(), cx + 2, cy + 2);
+                if (e.amount() == 0) {
+                    tiny(g, Component.translatable("gui.appliedquartermaster.terminal.craft").getString(), cx + TERM_CELL - 1,
+                            cy + TERM_CELL - 5, PURPLE_LIGHT);
+                } else if (e.amount() > 1) {
+                    tiny(g, formatCount(e.amount()), cx + TERM_CELL - 1, cy + TERM_CELL - 5, TEXT_STRONG);
+                }
+            }
+        }
+        if (termCells.isEmpty()) {
+            smallWrapped(g, Component.translatable(view.entries().isEmpty() ? "gui.appliedquartermaster.terminal.empty"
+                    : "gui.appliedquartermaster.terminal.no_match").getString(), gx + 6, gy + 6, cols * TERM_CELL - 12, 4, TEXT_DIM);
+        }
+
+        // Side panel: the selected item, then crafting.
+        int sx = x + termSideX();
+        int sy = gy;
+        g.fill(sx, sy - 1, sx + TERM_SIDE, y + bodyY() + bodyH() - 2, RAISED);
+        if (selected != null) {
+            g.item(selected.item(), sx + 4, sy + 3);
+            smallWrapped(g, selected.item().getHoverName().getString(), sx + 24, sy + 3, TERM_SIDE - 28, 2, TEXT);
+            String stored = selected.amount() == 0 ? Component.translatable("gui.appliedquartermaster.terminal.none_stored").getString()
+                    : Component.translatable("gui.appliedquartermaster.terminal.stored", String.format(Locale.ROOT, "%,d", selected.amount())).getString();
+            small(g, stored, sx + 24, sy + 19, selected.amount() == 0 ? AMBER_TEXT : GREEN_TEXT);
+            var mod = net.neoforged.fml.ModList.get().getModContainerById(
+                    net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(selected.item().getItem()).getNamespace())
+                    .map(m -> m.getModInfo().getDisplayName()).orElse("Minecraft");
+            smallClipped(g, mod, sx + 24, sy + 27, TERM_SIDE - 28, TEXT_DIM);
+            int bw = (TERM_SIDE - 11) / 2;
+            boolean canTake = selected.amount() > 0;
+            textButton(g, sx + 4, y + termTakeY(), bw, Component.translatable("gui.appliedquartermaster.terminal.take_1").getString(),
+                    canTake && inside(mx, my, termSideX() + 4, termTakeY(), bw, TOOL));
+            textButton(g, sx + 7 + bw, y + termTakeY(), bw, Component.translatable("gui.appliedquartermaster.terminal.take_stack",
+                    selected.item().getMaxStackSize()).getString(), canTake && inside(mx, my, termSideX() + 7 + bw, termTakeY(), bw, TOOL));
+            if (!canTake) {
+                g.fill(sx + 4, y + termTakeY(), sx + TERM_SIDE - 4, y + termTakeY() + TOOL, 0x99262531);
+            }
+            int cy = y + termCraftY();
+            if (selected.craftable()) {
+                textButton(g, sx + 4, cy, 14, "−", inside(mx, my, termSideX() + 4, termCraftY(), 14, TOOL));
+                inset(g, sx + 19, cy, 34, TOOL, SLOT);
+                String amount = String.valueOf(termAmount);
+                g.text(font, amount, sx + 36 - font.width(amount) / 2, cy + 3, TEXT, false);
+                textButton(g, sx + 54, cy, 14, "+", inside(mx, my, termSideX() + 54, termCraftY(), 14, TOOL));
+                primaryButton(g, sx + 71, cy, TERM_SIDE - 75, Component.translatable("gui.appliedquartermaster.terminal.craft").getString(),
+                        inside(mx, my, termSideX() + 71, termCraftY(), TERM_SIDE - 75, TOOL));
+            } else {
+                small(g, Component.translatable("gui.appliedquartermaster.terminal.no_pattern_short").getString(), sx + 4, cy + 4, TEXT_DIM);
+            }
+        } else {
+            smallWrapped(g, Component.translatable("gui.appliedquartermaster.terminal.pick").getString(), sx + 4, sy + 4,
+                    TERM_SIDE - 8, 4, TEXT_DIM);
+        }
+        int my0 = y + termCraftY() + TOOL + 4;
+        if (!view.message().getString().isEmpty()) {
+            smallWrapped(g, view.message().getString(), sx + 4, my0, TERM_SIDE - 8, 3, view.messageBad() ? RED_TEXT : GREEN_TEXT);
+        }
+        // Crafting CPUs.
+        int cpuY = my0 + 22;
+        g.fill(sx + 4, cpuY - 3, sx + TERM_SIDE - 4, cpuY - 2, SHADOW_2);
+        g.text(font, Component.translatable("gui.appliedquartermaster.terminal.crafting"), sx + 4, cpuY, TEXT, false);
+        cpuY += 11;
+        if (view.cpus().isEmpty()) {
+            smallWrapped(g, Component.translatable("gui.appliedquartermaster.home.no_cpus").getString(), sx + 4, cpuY, TERM_SIDE - 8, 2, TEXT_DIM);
+        }
+        int bottom = y + bodyY() + bodyH() - 4;
+        for (var cpu : view.cpus()) {
+            if (cpuY + 10 > bottom) {
+                break;
+            }
+            if (!cpu.busy()) {
+                small(g, cpu.name().getString(), sx + 4, cpuY, TEXT_DIM);
+                statusIcon(g, sx + TERM_SIDE - 40, cpuY - 1, 0);
+                smallRight(g, Component.translatable("gui.appliedquartermaster.home.idle").getString(), sx + TERM_SIDE - 4, cpuY, TEXT_DIM);
+                cpuY += 10;
+                continue;
+            }
+            String job = cpu.amount() + " " + (cpu.job().isEmpty() ? cpu.jobName().getString() : cpu.job().getHoverName().getString());
+            int pct = (int) Math.min(100, cpu.progress() * 100 / cpu.total());
+            smallClipped(g, job, sx + 4, cpuY, TERM_SIDE - 30, TEXT);
+            smallRight(g, pct + "%", sx + TERM_SIDE - 4, cpuY, TEXT_DIM);
+            int barY = cpuY + 8;
+            g.fill(sx + 4, barY, sx + TERM_SIDE - 4, barY + 3, SLOT);
+            g.fill(sx + 4, barY, sx + 4 + (TERM_SIDE - 8) * pct / 100, barY + 3, PURPLE_LIGHT);
+            String left = cpu.name().getString();
+            if (cpu.progress() > 0 && cpu.progress() < cpu.total()) {
+                long msLeft = cpu.elapsedMs() * (cpu.total() - cpu.progress()) / cpu.progress();
+                left = Component.translatable("gui.appliedquartermaster.terminal.time_left", cpu.name(), formatSeconds(msLeft / 1000)).getString();
+            }
+            small(g, left, sx + 4, barY + 5, TEXT_DIM);
+            cpuY += 24;
+        }
+    }
+
+    private static String formatSeconds(long seconds) {
+        if (seconds < 60) {
+            return Math.max(1, seconds) + " s";
+        }
+        if (seconds < 3600) {
+            return (seconds / 60) + " min";
+        }
+        return (seconds / 3600) + " h";
+    }
+
+    private List<Component> terminalTooltip(int mx, int my) {
+        var view = menu.getTerminal();
+        if (view == null) {
+            return null;
+        }
+        int entry = termEntryAt(mx, my);
+        if (entry >= 0) {
+            var e = view.entries().get(entry);
+            var lines = new ArrayList<Component>(getTooltipFromContainerItem(e.item()));
+            lines.add(Component.translatable(e.amount() == 0 ? "gui.appliedquartermaster.terminal.none_stored"
+                    : "gui.appliedquartermaster.terminal.stored", String.format(Locale.ROOT, "%,d", e.amount())).withColor(0xFFAAAAAA));
+            lines.add(Component.translatable("gui.appliedquartermaster.terminal.hint_select").withColor(HINT));
+            if (e.amount() > 0) {
+                lines.add(Component.translatable("gui.appliedquartermaster.terminal.hint_take").withColor(HINT));
+            }
+            return lines;
+        }
+        var selected = selectedEntry();
+        if (selected != null && selected.craftable() && inside(mx, my, termSideX() + 19, termCraftY(), 34, TOOL)) {
+            return List.of(Component.translatable("gui.appliedquartermaster.terminal.amount_hint"));
+        }
+        return null;
+    }
+
+    private boolean terminalClicked(int mx, int my, int button, boolean shift, boolean carrying) {
+        var view = menu.getTerminal();
+        if (view == null) {
+            return false;
+        }
+        int entry = termEntryAt(mx, my);
+        if (carrying && inside(mx, my, termGridX(), termGridY(), termCols() * TERM_CELL, termRows() * TERM_CELL)) {
+            send(TabletActionPayload.TERM_STORE, -1, ItemStack.EMPTY, 0);
+            playClick();
+            return true;
+        }
+        if (entry >= 0) {
+            var e = view.entries().get(entry);
+            if (!ItemStack.isSameItemSameComponents(termSelected, e.item())) {
+                termAmount = 1;
+            }
+            termSelected = e.item().copy();
+            if (e.amount() > 0 && (shift || button == 1)) {
+                send(TabletActionPayload.TERM_TAKE, -1, e.item(), shift ? e.item().getMaxStackSize() : 1);
+            }
+            playClick();
+            return true;
+        }
+        var selected = selectedEntry();
+        if (selected == null || carrying) {
+            return false;
+        }
+        int bw = (TERM_SIDE - 11) / 2;
+        if (selected.amount() > 0 && inside(mx, my, termSideX() + 4, termTakeY(), bw, TOOL)) {
+            send(TabletActionPayload.TERM_TAKE, -1, selected.item(), 1);
+            playClick();
+            return true;
+        }
+        if (selected.amount() > 0 && inside(mx, my, termSideX() + 7 + bw, termTakeY(), bw, TOOL)) {
+            send(TabletActionPayload.TERM_TAKE, -1, selected.item(), selected.item().getMaxStackSize());
+            playClick();
+            return true;
+        }
+        if (selected.craftable()) {
+            if (inside(mx, my, termSideX() + 4, termCraftY(), 14, TOOL) || inside(mx, my, termSideX() + 54, termCraftY(), 14, TOOL)) {
+                boolean up = mx >= termSideX() + 54;
+                int next = termAmount;
+                if (up) {
+                    for (int step : AMOUNT_STEPS) {
+                        if (step > termAmount) {
+                            next = step;
+                            break;
+                        }
+                    }
+                } else {
+                    next = 1;
+                    for (int step : AMOUNT_STEPS) {
+                        if (step < termAmount) {
+                            next = step;
+                        }
+                    }
+                }
+                termAmount = next;
+                playClick();
+                return true;
+            }
+            if (inside(mx, my, termSideX() + 71, termCraftY(), TERM_SIDE - 75, TOOL)) {
+                send(TabletActionPayload.TERM_CRAFT, -1, selected.item(), termAmount);
+                playClick();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** For the self-test: select an item. */
+    void selectTerminalItem(ItemStack stack) {
+        termSelected = stack.copy();
+        termAmount = 2;
+    }
+
+    /** For the self-test: select the n-th item shown. */
+    void selectTerminalItem(int n) {
+        rebuildTerminal();
+        var view = menu.getTerminal();
+        if (view != null && n < termCells.size()) {
+            termSelected = view.entries().get(termCells.get(n)).item().copy();
+        }
+    }
+
+    // ---------------------------------------------------------------- drawing: Tools (loadouts)
+
+    /** Rename box entries at or below this are loadouts ({@code RENAME_LOADOUT - index}). */
+    private static final int RENAME_LOADOUT = -1000;
+    private static final int LO_W = 140;
+    private static final int LO_CARD_H = 28;
+    private static final int RACK_CELL = 26;
+    private static final int STRIP_H = 38;
+    private int selectedLoadout;
+    private int rackScroll;
+
+    private int stripY() {
+        return bodyY() + bodyH() - STRIP_H - 1;
+    }
+
+    private int loTop() {
+        return bodyY() + 14;
+    }
+
+    private int loCardY(int i) {
+        return loTop() + i * (LO_CARD_H + 3);
+    }
+
+    private int loNewY() {
+        int n = Math.min(menu.getLoadouts().size(), io.github.moosasharwaan.appliedquartermaster.tablet.Loadout.MAX);
+        return loCardY(n);
+    }
+
+    private boolean canAddLoadout() {
+        return menu.getLoadouts().size() < io.github.moosasharwaan.appliedquartermaster.tablet.Loadout.MAX;
+    }
+
+    private int rackX() {
+        return contentX() + LO_W + 8;
+    }
+
+    private int rackW() {
+        return contentX() + contentW() - rackX();
+    }
+
+    private int rackCols() {
+        return Math.max(1, rackW() / RACK_CELL);
+    }
+
+    private int rackRows() {
+        return Math.max(1, (stripY() - 4 - loTop()) / RACK_CELL);
+    }
+
+    /** Rack cells: the tools on the racks, then the empty spots of tools that are with you. Index or -1. */
+    private int rackCellAt(int mx, int my) {
+        var view = menu.getTools();
+        if (view == null || !inside(mx, my, rackX(), loTop(), rackCols() * RACK_CELL, rackRows() * RACK_CELL)) {
+            return -1;
+        }
+        int index = (rackScroll + (my - loTop()) / RACK_CELL) * rackCols() + (mx - rackX()) / RACK_CELL;
+        return index < view.tools().size() + view.away().size() ? index : -1;
+    }
+
+    private int loadoutAt(int mx, int my) {
+        var list = menu.getLoadouts();
+        for (int i = 0; i < list.size(); i++) {
+            if (inside(mx, my, contentX(), loCardY(i), LO_W, LO_CARD_H)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private io.github.moosasharwaan.appliedquartermaster.tablet.Loadout selected() {
+        var list = menu.getLoadouts();
+        if (list.isEmpty()) {
+            return null;
+        }
+        selectedLoadout = Math.max(0, Math.min(selectedLoadout, list.size() - 1));
+        return list.get(selectedLoadout);
+    }
+
+    /** The strip's buttons: 0 Equip, 1 Save hotbar, 2 Return all, 3 Delete. */
+    private int[] stripButton(int i) {
+        int w = 80;
+        int right = contentX() + contentW() - 4;
+        int bx = right - (i % 2 == 0 ? 2 * w + 3 : w);
+        int by = stripY() + 4 + (i / 2) * (TOOL + 2);
+        return new int[] {bx, by, w};
+    }
+
+    private int stripButtonAt(int mx, int my) {
+        boolean hasLoadout = selected() != null;
+        for (int i = 0; i < 4; i++) {
+            if (!hasLoadout && i != 2) {
+                continue;
+            }
+            int[] b = stripButton(hasLoadout ? i : 3);
+            if (inside(mx, my, b[0], b[1], b[2], TOOL)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private int stripSlotX(int i) {
+        return contentX() + 106 + i * 18;
+    }
+
+    private int stripSlotAt(int mx, int my) {
+        for (int i = 0; i < 9; i++) {
+            if (inside(mx, my, stripSlotX(i), stripY() + 10, 18, 18)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private void drawLoadouts(GuiGraphicsExtractor g, int x, int y, int mx, int my) {
+        var loadouts = menu.getLoadouts();
+        var current = selected();
+        // Left: the loadouts.
+        g.text(font, Component.translatable("gui.appliedquartermaster.tools.loadouts"), x + contentX(), y + bodyY() + 3, TEXT, false);
+        int hoverCard = loadoutAt(mx, my);
+        for (int i = 0; i < loadouts.size(); i++) {
+            var lo = loadouts.get(i);
+            int cx = x + contentX();
+            int cy = y + loCardY(i);
+            boolean sel = i == selectedLoadout;
+            g.fill(cx, cy, cx + LO_W, cy + LO_CARD_H, sel ? PURPLE_LIGHT : CASE_OUTLINE);
+            g.fill(cx + 1, cy + 1, cx + LO_W - 1, cy + LO_CARD_H - 1, sel ? SELECT : i == hoverCard ? BUTTON_HOVER : RAISED);
+            g.text(font, shortName(lo.name(), 84), cx + 4, cy + 3, TEXT, false);
+            String keys = lo.keys().isEmpty() ? "" : Component.translatable("gui.appliedquartermaster.tools.keys", lo.keys()).getString();
+            smallRight(g, keys, cx + LO_W - 4, cy + 4, TEXT_DIM);
+            for (int k = 0; k < 9; k++) {
+                var stack = lo.slot(k);
+                int ix = cx + 4 + k * 14;
+                int iy = cy + 14;
+                if (stack.isEmpty()) {
+                    g.fill(ix + 5, iy + 5, ix + 7, iy + 7, SHADOW_2);
+                    continue;
+                }
+                g.pose().pushMatrix();
+                g.pose().translate(ix, iy);
+                g.pose().scale(0.75f, 0.75f);
+                g.item(stack, 0, 0);
+                g.pose().popMatrix();
+            }
+        }
+        if (canAddLoadout()) {
+            String label = Component.translatable("gui.appliedquartermaster.tools.new_loadout").getString();
+            textButton(g, x + contentX(), y + loNewY(), LO_W, label, inside(mx, my, contentX(), loNewY(), LO_W, TOOL));
+        }
+        if (loadouts.isEmpty()) {
+            smallWrapped(g, Component.translatable("gui.appliedquartermaster.tools.no_loadouts").getString(),
+                    x + contentX() + 2, y + loNewY() + TOOL + 5, LO_W - 4, 6, TEXT_DIM);
+        }
+
+        // Right: on the rack.
+        var view = menu.getTools();
+        g.text(font, Component.translatable("gui.appliedquartermaster.tools.on_rack"), x + rackX(), y + bodyY() + 3, TEXT, false);
+        if (view != null) {
+            int total = view.tools().size() + view.away().size();
+            int cols = rackCols();
+            int visible = rackRows() * cols;
+            rackScroll = Math.max(0, Math.min(rackScroll, (total + cols - 1) / cols - rackRows()));
+            int hover = rackCellAt(mx, my);
+            for (int i = 0; i < visible; i++) {
+                int index = rackScroll * cols + i;
+                if (index >= total) {
+                    break;
+                }
+                int cx = x + rackX() + (i % cols) * RACK_CELL;
+                int cy = y + loTop() + (i / cols) * RACK_CELL;
+                int s = RACK_CELL - 2;
+                boolean away = index >= view.tools().size();
+                var stack = away ? view.away().get(index - view.tools().size()) : view.tools().get(index);
+                if (away) {
+                    dashed(g, cx, cy, s, s, LIGHT);
+                } else {
+                    boolean inLoadout = current != null && inLoadout(current, stack);
+                    inset(g, cx, cy, s, s, index == hover ? SELECT : SLOT);
+                    if (inLoadout) {
+                        g.outline(cx, cy, s, s, PURPLE_LIGHT);
+                    }
+                }
+                g.item(stack, cx + (s - 16) / 2, cy + (s - 16) / 2);
+                if (away) {
+                    g.fill(cx + 1, cy + 1, cx + s - 1, cy + s - 1, 0xB0262531);
+                } else {
+                    g.itemDecorations(font, stack, cx + (s - 16) / 2, cy + (s - 16) / 2);
+                }
+            }
+            if (total == 0) {
+                smallWrapped(g, Component.translatable("gui.appliedquartermaster.tools.rack_empty").getString(),
+                        x + rackX(), y + loTop() + 4, rackW() - 4, 4, TEXT_DIM);
+            }
+        }
+
+        // Bottom strip: the selected loadout.
+        int sy = y + stripY();
+        g.fill(x + contentX(), sy, x + contentX() + contentW(), sy + STRIP_H, POCKETS);
+        if (current != null) {
+            g.text(font, shortName(current.name(), 98), x + contentX() + 4, sy + 4, TEXT, false);
+            smallWrapped(g, Component.translatable("gui.appliedquartermaster.tools.goes_home").getString(),
+                    x + contentX() + 4, sy + 16, 98, 3, TEXT_DIM);
+            var inventory = minecraft.player.getInventory();
+            for (int i = 0; i < 9; i++) {
+                int sx = x + stripSlotX(i);
+                var want = current.slot(i);
+                inset(g, sx, sy + 10, 18, 18, want.isEmpty() ? SLOT : SELECT);
+                if (!want.isEmpty()) {
+                    g.outline(sx, sy + 10, 18, 18, PURPLE_LIGHT);
+                }
+                small(g, String.valueOf(i + 1), sx + 1, sy + 3, TEXT_DIM);
+                if (!want.isEmpty()) {
+                    g.item(want, sx + 1, sy + 11);
+                    // Already in place: a small tick.
+                    var have = inventory.getItem(i);
+                    if (!have.isEmpty() && io.github.moosasharwaan.appliedquartermaster.storage.StorageBlockEntity.isSameTool(have, want)
+                            || ItemStack.isSameItemSameComponents(have, want)) {
+                        statusIcon(g, sx + 11, sy + 10, 1);
+                    }
+                }
+            }
+            String[] labels = {
+                    Component.translatable("gui.appliedquartermaster.tools.equip", current.name()).getString(),
+                    Component.translatable("gui.appliedquartermaster.tools.save_hotbar").getString(),
+                    Component.translatable("gui.appliedquartermaster.tools.return_all").getString(),
+                    Component.translatable("gui.appliedquartermaster.tools.delete").getString()};
+            for (int i = 0; i < 4; i++) {
+                int[] b = stripButton(i);
+                boolean hover = inside(mx, my, b[0], b[1], b[2], TOOL);
+                String label = labels[i];
+                if (font.width(label) > b[2] - 6) {
+                    label = font.plainSubstrByWidth(label, b[2] - 10) + "…";
+                }
+                if (i == 0) {
+                    primaryButton(g, x + b[0], y + b[1], b[2], label, hover);
+                } else {
+                    textButton(g, x + b[0], y + b[1], b[2], label, hover);
+                }
+            }
+        } else {
+            smallWrapped(g, Component.translatable("gui.appliedquartermaster.tools.strip_empty").getString(),
+                    x + contentX() + 4, sy + 6, contentW() - 110, 3, TEXT_DIM);
+            int[] b = stripButton(3);
+            textButton(g, x + b[0], y + b[1], b[2], Component.translatable("gui.appliedquartermaster.tools.return_all").getString(),
+                    inside(mx, my, b[0], b[1], b[2], TOOL));
+        }
+    }
+
+    private static boolean inLoadout(io.github.moosasharwaan.appliedquartermaster.tablet.Loadout lo, ItemStack stack) {
+        for (int i = 0; i < 9; i++) {
+            if (io.github.moosasharwaan.appliedquartermaster.storage.StorageBlockEntity.isSameTool(lo.slot(i), stack)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** A dashed outline: an empty spot that is kept for a tool. */
+    private static void dashed(GuiGraphicsExtractor g, int x, int y, int w, int h, int color) {
+        for (int i = 0; i < w; i += 4) {
+            g.fill(x + i, y, x + Math.min(w, i + 2), y + 1, color);
+            g.fill(x + i, y + h - 1, x + Math.min(w, i + 2), y + h, color);
+        }
+        for (int i = 0; i < h; i += 4) {
+            g.fill(x, y + i, x + 1, y + Math.min(h, i + 2), color);
+            g.fill(x + w - 1, y + i, x + w, y + Math.min(h, i + 2), color);
+        }
+    }
+
+    private List<Component> loadoutsTooltip(int mx, int my) {
+        var view = menu.getTools();
+        int cell = rackCellAt(mx, my);
+        if (cell >= 0 && view != null) {
+            if (cell >= view.tools().size()) {
+                var stack = view.away().get(cell - view.tools().size());
+                return List.of(stack.getHoverName(),
+                        Component.translatable("gui.appliedquartermaster.tools.with_you").withColor(0xFFAAAAAA),
+                        Component.translatable("gui.appliedquartermaster.tools.with_you_hint").withColor(HINT));
+            }
+            var lines = new ArrayList<Component>(getTooltipFromContainerItem(view.tools().get(cell)));
+            lines.add(Component.translatable("gui.appliedquartermaster.tools.hint_take").withColor(HINT));
+            return lines;
+        }
+        int card = loadoutAt(mx, my);
+        if (card >= 0) {
+            var lo = menu.getLoadouts().get(card);
+            var lines = new ArrayList<Component>();
+            lines.add(Component.literal(lo.name()));
+            for (int i = 0; i < 9; i++) {
+                if (!lo.slot(i).isEmpty()) {
+                    lines.add(Component.literal((i + 1) + "  ").append(lo.slot(i).getHoverName()).withColor(0xFFAAAAAA));
+                }
+            }
+            lines.add(Component.translatable("gui.appliedquartermaster.tools.hint_card").withColor(HINT));
+            return lines;
+        }
+        var current = selected();
+        int slot = current == null ? -1 : stripSlotAt(mx, my);
+        if (slot >= 0 && !current.slot(slot).isEmpty()) {
+            return getTooltipFromContainerItem(current.slot(slot));
+        }
+        int button = stripButtonAt(mx, my);
+        if (button >= 0) {
+            return List.of(Component.translatable("gui.appliedquartermaster.tools.button_tooltip." + button));
+        }
+        if (canAddLoadout() && inside(mx, my, contentX(), loNewY(), LO_W, TOOL)) {
+            return List.of(Component.translatable("gui.appliedquartermaster.tools.new_loadout_tooltip"));
+        }
+        return null;
+    }
+
+    private boolean loadoutsClicked(int mx, int my, int button) {
+        var view = menu.getTools();
+        int cell = rackCellAt(mx, my);
+        if (cell >= 0 && view != null) {
+            if (cell < view.tools().size()) {
+                send(TabletActionPayload.RACK_TAKE, cell, view.tools().get(cell), 0);
+                playClick();
+            }
+            return true;
+        }
+        int card = loadoutAt(mx, my);
+        if (card >= 0) {
+            selectedLoadout = card;
+            if (button == 1) {
+                startRename(RENAME_LOADOUT - card, menu.getLoadouts().get(card).name());
+            }
+            playClick();
+            return true;
+        }
+        if (canAddLoadout() && inside(mx, my, contentX(), loNewY(), LO_W, TOOL)) {
+            String name = Component.translatable("gui.appliedquartermaster.tools.default_name", menu.getLoadouts().size() + 1).getString();
+            send(TabletActionPayload.LOADOUT_NEW, -1, ItemStack.EMPTY, 0, name);
+            selectedLoadout = menu.getLoadouts().size();
+            playClick();
+            return true;
+        }
+        int strip = stripButtonAt(mx, my);
+        if (strip >= 0) {
+            switch (strip) {
+                case 0 -> send(TabletActionPayload.LOADOUT_EQUIP, selectedLoadout, ItemStack.EMPTY, 0);
+                case 1 -> send(TabletActionPayload.LOADOUT_SAVE, selectedLoadout, ItemStack.EMPTY, 0);
+                case 2 -> send(TabletActionPayload.RETURN_ALL, -1, ItemStack.EMPTY, 0);
+                default -> {
+                    send(TabletActionPayload.LOADOUT_DELETE, selectedLoadout, ItemStack.EMPTY, 0);
+                    selectedLoadout = Math.max(0, selectedLoadout - 1);
+                }
+            }
+            playClick();
+            return true;
+        }
+        return false;
     }
 
     // ---------------------------------------------------------------- drawing: Network (devices)
@@ -1461,7 +2365,8 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
             String dim = e.dimension().contains(":") ? e.dimension().substring(e.dimension().indexOf(':') + 1) : e.dimension();
             small(g, dim, cx + 28 + font.width(where), cy + 7, TEXT_DIM);
         }
-        String locate = Component.translatable("gui.appliedquartermaster.devices.locate_button").getString();
+        String locate = Component.translatable(elsewhere(e) ? "gui.appliedquartermaster.devices.copy_button"
+                : "gui.appliedquartermaster.devices.locate_button").getString();
         int lw = font.width(locate) + 10;
         textButton(g, cx + cw - lw - 3, cy + 3, lw, locate, hover);
         String right = (e.channels() > 0 ? e.channels() + " ch · " : "") + formatAe(e.power()) + " AE/t";
@@ -1471,6 +2376,14 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
         int chipX = Math.min(cx + Math.max(120, cw / 2 - 20), rightX - font.width(state) - 18);
         dot(g, chipX + 3, cy + 10, 6, ok);
         g.text(font, state, chipX + 9, cy + 6, ok ? GREEN_TEXT : RED_TEXT, false);
+    }
+
+    /** True for a device in another dimension than the player: no beam can show there, so its position is copied. */
+    private boolean elsewhere(DevicesViewPayload.Entry e) {
+        if (minecraft == null || minecraft.level == null || e.dimension().isEmpty()) {
+            return false;
+        }
+        return !e.dimension().equals(minecraft.level.dimension().identifier().toString());
     }
 
     private List<Component> deviceTooltip(DevicesViewPayload view, DevicesViewPayload.Entry e) {
@@ -1674,6 +2587,209 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
             g.fill(x + 5, y + 23, x + 5 + (int) Math.round((w - 10) * Math.min(1, fill)), y + 27, barColor);
         }
         smallClipped(g, hint, x + 4, y + 32, w - 8, TEXT_DIM);
+    }
+
+    // ---------------------------------------------------------------- drawing: Network map
+
+    private int mapRot;
+    private float mapZoom = -1;
+    private float mapPanX;
+    private float mapPanY;
+    private NetworkMapPayload builtMapFor;
+    private final List<int[]> mapOrder = new ArrayList<>();
+
+    private int mapX() {
+        return contentX();
+    }
+
+    private int mapY() {
+        return bodyY() + 2;
+    }
+
+    private int mapW() {
+        return contentW();
+    }
+
+    private int mapH() {
+        return bodyH() - 4;
+    }
+
+    /** Rotated ground position (a, b) of a block for the current view direction. */
+    private int[] rotated(NetworkMapPayload.Block b) {
+        return switch (mapRot & 3) {
+            case 1 -> new int[] {b.dz(), -b.dx()};
+            case 2 -> new int[] {-b.dx(), -b.dz()};
+            case 3 -> new int[] {-b.dz(), b.dx()};
+            default -> new int[] {b.dx(), b.dz()};
+        };
+    }
+
+    private float tileW() {
+        return 6.5f * mapZoom;
+    }
+
+    private float tileH() {
+        return 7.5f * mapZoom;
+    }
+
+    /** Screen-relative centre of a block. */
+    private float[] project(NetworkMapPayload.Block b) {
+        int[] r = rotated(b);
+        float cx = mapX() + mapW() / 2f + mapPanX + (r[0] - r[1]) * tileW();
+        float cy = mapY() + mapH() / 2f + mapPanY + (r[0] + r[1]) * tileW() / 2f - b.dy() * tileH();
+        return new float[] {cx, cy};
+    }
+
+    /** Sorts blocks back to front, and picks a zoom that fits the whole network the first time. */
+    private void prepareMap(NetworkMapPayload map) {
+        if (map == builtMapFor && mapOrder.size() == map.blocks().size()) {
+            return;
+        }
+        builtMapFor = map;
+        if (mapZoom < 0 && !map.blocks().isEmpty()) {
+            float minX = Float.MAX_VALUE, maxX = -Float.MAX_VALUE, minY = Float.MAX_VALUE, maxY = -Float.MAX_VALUE;
+            for (var b : map.blocks()) {
+                int[] r = rotated(b);
+                float px = (r[0] - r[1]) * 6.5f;
+                float py = (r[0] + r[1]) * 3.25f - b.dy() * 7.5f;
+                minX = Math.min(minX, px);
+                maxX = Math.max(maxX, px);
+                minY = Math.min(minY, py);
+                maxY = Math.max(maxY, py);
+            }
+            float fit = Math.min((mapW() - 30) / Math.max(1f, maxX - minX + 16), (mapH() - 30) / Math.max(1f, maxY - minY + 16));
+            mapZoom = Math.max(0.35f, Math.min(4f, fit));
+            mapPanX = -(minX + maxX) / 2f * mapZoom;
+            mapPanY = -(minY + maxY) / 2f * mapZoom;
+        }
+        sortMap(map);
+    }
+
+    private void sortMap(NetworkMapPayload map) {
+        mapOrder.clear();
+        for (int i = 0; i < map.blocks().size(); i++) {
+            var b = map.blocks().get(i);
+            int[] r = rotated(b);
+            mapOrder.add(new int[] {i, r[0] + r[1], b.dy()});
+        }
+        mapOrder.sort((p, q) -> p[1] != q[1] ? Integer.compare(p[1], q[1]) : Integer.compare(p[2], q[2]));
+    }
+
+    private void drawMap(GuiGraphicsExtractor g, int x, int y, int mx, int my) {
+        int vx = x + mapX();
+        int vy = y + mapY();
+        g.fill(vx, vy, vx + mapW(), vy + mapH(), SLOT);
+        var map = menu.getMap();
+        if (map == null) {
+            centeredMessage(g, x, y, Component.translatable("gui.appliedquartermaster.map.loading"));
+            return;
+        }
+        if (map.blocks().isEmpty()) {
+            centeredMessage(g, x, y, Component.translatable("gui.appliedquartermaster.map.empty"));
+            return;
+        }
+        prepareMap(map);
+        int hover = mapBlockAt(mx, my);
+        g.enableScissor(vx, vy, vx + mapW(), vy + mapH());
+        // Faint ground grid under the network.
+        float k = mapZoom;
+        for (var o : mapOrder) {
+            var b = map.blocks().get(o[0]);
+            float[] p = project(b);
+            float scale = b.cable() ? k * 0.55f : k;
+            g.pose().pushMatrix();
+            g.pose().translate(x + p[0] - 8 * scale, y + p[1] - 8 * scale);
+            g.pose().scale(scale, scale);
+            g.item(map.icons().get(b.icon()), 0, 0);
+            g.pose().popMatrix();
+            if (!b.cable() && b.state() != DevicesViewPayload.ACTIVE && b.state() != DevicesViewPayload.BOOTING) {
+                statusIcon(g, x + (int) (p[0] + 4 * k), y + (int) (p[1] - 9 * k), 2);
+            }
+        }
+        if (hover >= 0) {
+            float[] p = project(map.blocks().get(hover));
+            int s = Math.max(6, (int) (8 * k));
+            g.outline(x + (int) p[0] - s, y + (int) p[1] - s, 2 * s, 2 * s, PURPLE_LIGHT);
+        }
+        g.disableScissor();
+        // Controls: turn left, turn right, zoom out, zoom in.
+        String[] labels = {"<", ">", "-", "+"};
+        for (int i = 0; i < 4; i++) {
+            int bx = mapX() + 4 + i * 16;
+            int by = mapY() + mapH() - 18;
+            textButton(g, x + bx, y + by, 14, labels[i], inside(mx, my, bx, by, 14, TOOL));
+        }
+        String hint = Component.translatable("gui.appliedquartermaster.map.hint").getString();
+        small(g, hint, x + mapX() + mapW() - 4 - (int) (font.width(hint) * SMALL), y + mapY() + mapH() - 10, TEXT_DIM);
+        if (map.hidden() > 0) {
+            small(g, Component.translatable("gui.appliedquartermaster.map.hidden", map.hidden()).getString(), x + mapX() + 4, y + mapY() + 4, AMBER_TEXT);
+        }
+    }
+
+    /** Index of the block under the mouse (nearest first), or -1. */
+    private int mapBlockAt(int mx, int my) {
+        var map = menu.getMap();
+        if (!isMap() || map == null || map.blocks().isEmpty() || mapOrder.size() != map.blocks().size()
+                || !inside(mx, my, mapX(), mapY(), mapW(), mapH() - 20)) {
+            return -1;
+        }
+        float r = Math.max(4, 6.5f * mapZoom);
+        for (int i = mapOrder.size() - 1; i >= 0; i--) {
+            var b = map.blocks().get(mapOrder.get(i)[0]);
+            float[] p = project(b);
+            float rr = b.cable() ? r * 0.55f : r;
+            if (Math.abs(mx - p[0]) <= rr && Math.abs(my - p[1]) <= rr * 1.15f) {
+                return mapOrder.get(i)[0];
+            }
+        }
+        return -1;
+    }
+
+    private int mapControlAt(int mx, int my) {
+        for (int i = 0; i < 4; i++) {
+            if (inside(mx, my, mapX() + 4 + i * 16, mapY() + mapH() - 18, 14, TOOL)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private void mapControl(int control) {
+        var map = menu.getMap();
+        if (control == 0 || control == 1) {
+            mapRot = (mapRot + (control == 0 ? 3 : 1)) & 3;
+            mapPanX = 0;
+            mapPanY = 0;
+            mapZoom = -1;
+            builtMapFor = null;
+            if (map != null) {
+                prepareMap(map);
+            }
+        } else {
+            zoomMap(control == 3 ? 1.25f : 0.8f);
+        }
+    }
+
+    private void zoomMap(float factor) {
+        float old = mapZoom;
+        mapZoom = Math.max(0.25f, Math.min(4f, mapZoom * factor));
+        mapPanX *= mapZoom / old;
+        mapPanY *= mapZoom / old;
+    }
+
+    private List<Component> mapTooltip(int index) {
+        var map = menu.getMap();
+        var b = map.blocks().get(index);
+        var lines = new ArrayList<Component>();
+        lines.add(Component.literal(map.names().get(b.icon())));
+        lines.add(Component.literal((map.originX() + b.dx()) + ", " + (map.originY() + b.dy()) + ", " + (map.originZ() + b.dz()))
+                .withColor(0xFFAAAAAA));
+        if (!b.cable()) {
+            lines.add(Component.translatable("gui.appliedquartermaster.devices.state." + stateKey(b.state())).withColor(
+                    b.state() == DevicesViewPayload.ACTIVE ? GREEN_TEXT : RED_TEXT));
+        }
+        lines.add(Component.translatable("gui.appliedquartermaster.map.click_locate").withColor(HINT));
+        return lines;
     }
 
     // ---------------------------------------------------------------- drawing: Farms
@@ -1954,19 +3070,47 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
     }
 
     /** Which part of the Devices | Statistics switch is under the mouse: 0, 1 or -1. */
+    private String[] networkTabs() {
+        return new String[] {Component.translatable("gui.appliedquartermaster.network.devices").getString(),
+                Component.translatable("gui.appliedquartermaster.network.map").getString(),
+                Component.translatable("gui.appliedquartermaster.network.statistics").getString()};
+    }
+
+    /** The app bar's view switch, or null when the page has none. */
+    private String[] segmentLabels() {
+        if (isNetwork() && !inDeviceList()) {
+            return networkTabs();
+        }
+        if (isTerminal()) {
+            return new String[] {Component.translatable("gui.appliedquartermaster.terminal.sort.amount").getString(),
+                    Component.translatable("gui.appliedquartermaster.terminal.sort.name").getString(),
+                    Component.translatable("gui.appliedquartermaster.terminal.sort.mod").getString(),
+                    Component.translatable("gui.appliedquartermaster.terminal.craftable").getString()};
+        }
+        if (kind() == StorageKind.TOOLS) {
+            return new String[] {Component.translatable("gui.appliedquartermaster.tools.loadouts").getString(),
+                    Component.translatable("gui.appliedquartermaster.tools.rack").getString()};
+        }
+        return null;
+    }
+
     private int segmentAt(int mx, int my) {
-        if (!isNetwork() || inDeviceList()) {
+        var labels = segmentLabels();
+        if (labels == null) {
             return -1;
         }
-        String title = pageTitle(TabletMenu.PAGE_DEVICES).getString();
-        int after = titleX() + 19 + Math.min(font.width(title), 52) + 6;
-        int wa = font.width(Component.translatable("gui.appliedquartermaster.network.devices").getString()) + 10;
-        int wb = font.width(Component.translatable("gui.appliedquartermaster.network.statistics").getString()) + 10;
-        if (inside(mx, my, after + 1, toolY(), wa, TOOL)) {
-            return 0;
-        }
-        if (inside(mx, my, after + 1 + wa, toolY(), wb, TOOL)) {
-            return 1;
+        String title = isTerminal() && terminalModule() >= 0 ? menu.getModule(terminalModule()).getHoverName().getString()
+                : pageTitle(isNetwork() ? TabletMenu.PAGE_DEVICES : page()).getString();
+        int ox = titleX() + 19 + Math.min(font.width(title), 52) + 6 + 1;
+        for (int i = 0; i < labels.length; i++) {
+            int w = font.width(labels[i]) + 10;
+            if (isTerminal() && i == 3) {
+                ox += 4;
+            }
+            if (inside(mx, my, ox, toolY(), w, TOOL)) {
+                return i;
+            }
+            ox += w;
         }
         return -1;
     }
@@ -2115,6 +3259,23 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
                 }
             }
             return null;
+        }
+        if (isLoadouts() && statusMessage() == null) {
+            return loadoutsTooltip(mx, my);
+        }
+        if (isTerminal() && statusMessage() == null) {
+            if (toolCount() == 1 && inside(mx, my, toolX(0), toolY(), TOOL, TOOL)) {
+                return List.of(Component.translatable("gui.appliedquartermaster.terminal.open_ae2"));
+            }
+            return terminalTooltip(mx, my);
+        }
+        if (isMap()) {
+            int control = mapControlAt(mx, my);
+            if (control >= 0) {
+                return List.of(Component.translatable("gui.appliedquartermaster.map.control." + control));
+            }
+            int block = mapBlockAt(mx, my);
+            return block >= 0 ? mapTooltip(block) : null;
         }
         if (isStats()) {
             for (int i = 0; i < 3; i++) {
@@ -2278,10 +3439,55 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
             playClick();
             return true;
         }
-        int segment = segmentAt(mx, my);
-        if (segment >= 0) {
-            switchPage(segment == 0 ? TabletMenu.PAGE_DEVICES : TabletMenu.PAGE_STATS);
+        if (isMap()) {
+            int control = mapControlAt(mx, my);
+            if (control >= 0) {
+                mapControl(control);
+                playClick();
+                return true;
+            }
+            int block = mapBlockAt(mx, my);
+            if (block >= 0 && button == 0) {
+                var b = menu.getMap().blocks().get(block);
+                send(TabletActionPayload.MAP_LOCATE, b.dx(), ItemStack.EMPTY, b.dy(), String.valueOf(b.dz()));
+                playClick();
+                return true;
+            }
+        }
+        if (isDevices() && chipW > 0 && inside(mx, my, chipX, toolY(), chipW, TOOL)) {
+            problemsOnly = !problemsOnly;
+            scroll = 0;
             playClick();
+            return true;
+        }
+        int segment = segmentAt(mx, my);
+        if (segment >= 0 && isTerminal()) {
+            if (segment == 3) {
+                termCraftableOnly = !termCraftableOnly;
+            } else {
+                termSort = segment;
+            }
+            termBuilt = -1;
+            playClick();
+            return true;
+        }
+        if (segment >= 0 && kind() == StorageKind.TOOLS) {
+            toolsLoadouts = segment == 0;
+            scroll = 0;
+            relayout();
+            playClick();
+            return true;
+        }
+        if (segment >= 0) {
+            switchPage(segment == 0 ? TabletMenu.PAGE_DEVICES : segment == 1 ? TabletMenu.PAGE_MAP : TabletMenu.PAGE_STATS);
+            playClick();
+            return true;
+        }
+        if (isTerminal() && inside(mx, my, toolX(0), toolY(), TOOL, TOOL)) {
+            if (terminalModule() >= 0) {
+                press(TabletMenu.BUTTON_OPEN + terminalModule());
+                playClick();
+            }
             return true;
         }
         for (int i = 0; i < toolCount(); i++) {
@@ -2304,6 +3510,12 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
         }
 
         if (isSettings()) {
+            int alert = alertSwitchAt(mx, my);
+            if (alert >= 0 && !carrying) {
+                send(TabletActionPayload.ALERT_TOGGLE, -1, ItemStack.EMPTY, alert);
+                playClick();
+                return true;
+            }
             for (int i = 0; i < TabletModules.SLOTS; i++) {
                 if (!carrying && !menu.getModule(i).isEmpty() && onModulePin(mx, my, i)) {
                     press(TabletMenu.BUTTON_PIN + i);
@@ -2337,6 +3549,13 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
             return super.mouseClicked(event, doubleClick);
         }
 
+        if (isLoadouts() && !carrying && loadoutsClicked(mx, my, button)) {
+            return true;
+        }
+        if (isTerminal() && statusMessage() == null && terminalClicked(mx, my, button, shift, carrying)) {
+            return true;
+        }
+
         // Scroll bar.
         if (hasGrid() && inside(mx, my, gridX() + gridW() + 3, gridY(), SCROLL_W, gridH())) {
             scrollTo(my);
@@ -2351,6 +3570,16 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
         if (isDevices()) {
             var view = menu.getDevices();
             int index = cellAt(mx, my);
+            if (view != null && index >= 0 && view.inType() && elsewhere(view.entries().get(cells.get(index).entry()))) {
+                var pos = view.entries().get(cells.get(index).entry()).pos();
+                minecraft.keyboardHandler.setClipboard(pos.getX() + " " + pos.getY() + " " + pos.getZ());
+                if (minecraft.player != null) {
+                    minecraft.player.sendOverlayMessage(Component.translatable("gui.appliedquartermaster.devices.copied",
+                            pos.getX() + " " + pos.getY() + " " + pos.getZ()));
+                }
+                playClick();
+                return true;
+            }
             if (view != null && index >= 0) {
                 send(view.inType() ? TabletActionPayload.DEVICE_LOCATE : TabletActionPayload.DEVICE_OPEN,
                         cells.get(index).entry(), ItemStack.EMPTY, 0);
@@ -2507,7 +3736,9 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
     }
 
     private void confirmRename() {
-        if (renameEntry != Integer.MIN_VALUE) {
+        if (renameEntry <= RENAME_LOADOUT && renameEntry != Integer.MIN_VALUE) {
+            send(TabletActionPayload.LOADOUT_RENAME, RENAME_LOADOUT - renameEntry, ItemStack.EMPTY, 0, rename.getValue());
+        } else if (renameEntry != Integer.MIN_VALUE) {
             send(TabletActionPayload.RENAME, renameEntry, ItemStack.EMPTY, 0, rename.getValue());
         }
         cancelRename();
@@ -2527,6 +3758,15 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
         int my = (int) event.y() - topPos;
         if (hasGrid() && inside(mx, my, gridX() + gridW() + 1, gridY() - 4, SCROLL_W + 4, gridH() + 8)) {
             scrollTo(my);
+            return true;
+        }
+        if (isTerminal() && inside(mx, my, termGridX() + termCols() * TERM_CELL + 2, termGridY(), SCROLL_W + 2, termRows() * TERM_CELL)) {
+            termScrollTo(my);
+            return true;
+        }
+        if (isMap() && inside(mx, my, mapX(), mapY(), mapW(), mapH())) {
+            mapPanX += (float) dx;
+            mapPanY += (float) dy;
             return true;
         }
         return super.mouseDragged(event, dx, dy);
@@ -2550,6 +3790,22 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
             // Scroll over a plate: change its signal strength.
             int entry = cells.get(cellAt(mx, my)).entry();
             send(TabletActionPayload.STRENGTH, entry, ItemStack.EMPTY, scrollY > 0 ? 1 : -1);
+            return true;
+        }
+        if (isTerminal() && inside(mx, my, termGridX(), termGridY(), termCols() * TERM_CELL, termRows() * TERM_CELL)) {
+            termScroll -= (int) Math.signum(scrollY);
+            return true;
+        }
+        if (isTerminal() && inside(mx, my, termSideX(), termCraftY(), TERM_SIDE, TOOL)) {
+            termAmount = (int) Math.max(1, Math.min(9999, termAmount + Math.signum(scrollY)));
+            return true;
+        }
+        if (isLoadouts() && inside(mx, my, rackX(), loTop(), rackW(), rackRows() * RACK_CELL)) {
+            rackScroll -= (int) Math.signum(scrollY);
+            return true;
+        }
+        if (isMap() && inside(mx, my, mapX(), mapY(), mapW(), mapH())) {
+            zoomMap(scrollY > 0 ? 1.15f : 1 / 1.15f);
             return true;
         }
         if (inGrid(mx, my)) {
@@ -2679,6 +3935,17 @@ public class TabletScreen extends AbstractContainerScreen<TabletMenu> {
             "..####..",
             ".#.##.#.",
             "...##...",
+    };
+    /** "Open AE2's terminal": a window with an arrow out of it. */
+    private static final String[] OPEN_ICON = {
+            "....####",
+            ".....###",
+            "#...#.##",
+            "#..#...#",
+            "#.#.....",
+            "#.......",
+            "#.......",
+            "#######.",
     };
     private static final String[] BACK_ICON = {
             "...##...",

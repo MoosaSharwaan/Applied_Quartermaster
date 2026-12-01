@@ -46,6 +46,10 @@ public class TabletMenu extends AbstractContainerMenu {
     public static final int PAGE_DEVICES = PAGE_AUTOMATION + 1;
     /** The Network app's Statistics view (not a separate app: it shares the Network icon and pin). */
     public static final int PAGE_STATS = PAGE_DEVICES + 1;
+    /** The Network app's Map view (also part of the Network app). */
+    public static final int PAGE_MAP = PAGE_STATS + 1;
+    /** The Wireless Terminal app: the network's items in the tablet's own grid (AE2's screen is one click away). */
+    public static final int PAGE_TERMINAL = PAGE_MAP + 1;
 
     public static final int BUTTON_OPEN = 0;
     public static final int BUTTON_PIN = 100;
@@ -115,6 +119,24 @@ public class TabletMenu extends AbstractContainerMenu {
     private int statsPeriod = 1;
     private long nextStats;
 
+    // Server and client: Map view.
+    private io.github.moosasharwaan.appliedquartermaster.network.NetworkMapPayload lastMap;
+    private long nextMap;
+    private io.github.moosasharwaan.appliedquartermaster.network.NetworkMapPayload map;
+
+    // Server and client: the Tools app's Loadouts view.
+    private final List<ToolHoming.Spot> toolRefs = new ArrayList<>();
+    private io.github.moosasharwaan.appliedquartermaster.network.ToolsViewPayload lastTools;
+    private io.github.moosasharwaan.appliedquartermaster.network.ToolsViewPayload tools;
+
+    // Server and client: the Wireless Terminal page.
+    private io.github.moosasharwaan.appliedquartermaster.network.TerminalViewPayload lastTerminal;
+    private io.github.moosasharwaan.appliedquartermaster.network.TerminalViewPayload terminal;
+    private long nextTerminal;
+    private java.util.concurrent.Future<appeng.api.networking.crafting.ICraftingPlan> craftPlan;
+    private net.minecraft.network.chat.Component terminalMessage = net.minecraft.network.chat.Component.empty();
+    private boolean terminalBad;
+
     // Client: Statistics view.
     private NetworkStatsPayload stats;
     private int ticks;
@@ -171,7 +193,7 @@ public class TabletMenu extends AbstractContainerMenu {
     /** X of the 16px item area of a module slot. */
     /** Pages that show the player's inventory (Pockets): the storage apps and Settings. */
     public static boolean hasPockets(int page) {
-        return page == PAGE_MODULES || (page >= 0 && page < StorageKind.values().length);
+        return page == PAGE_MODULES || page == PAGE_TERMINAL || (page >= 0 && page < StorageKind.values().length);
     }
 
     public static int moduleSlotX(int i) {
@@ -188,6 +210,10 @@ public class TabletMenu extends AbstractContainerMenu {
 
     public ItemStack getModule(int i) {
         return modules.getItem(i);
+    }
+
+    public int getAlertMask() {
+        return TabletModules.getAlerts(getTablet());
     }
 
     public int getDefaultTab() {
@@ -252,6 +278,37 @@ public class TabletMenu extends AbstractContainerMenu {
 
     public NetworkStatsPayload getStats() {
         return stats;
+    }
+
+    public io.github.moosasharwaan.appliedquartermaster.network.NetworkMapPayload getMap() {
+        return map;
+    }
+
+    public io.github.moosasharwaan.appliedquartermaster.network.ToolsViewPayload getTools() {
+        return tools;
+    }
+
+    public void receiveTools(io.github.moosasharwaan.appliedquartermaster.network.ToolsViewPayload payload) {
+        this.tools = payload;
+        this.viewVersion++;
+    }
+
+    public io.github.moosasharwaan.appliedquartermaster.network.TerminalViewPayload getTerminal() {
+        return terminal;
+    }
+
+    public void receiveTerminal(io.github.moosasharwaan.appliedquartermaster.network.TerminalViewPayload payload) {
+        this.terminal = payload;
+        this.viewVersion++;
+    }
+
+    public List<Loadout> getLoadouts() {
+        return Loadout.read(getTablet());
+    }
+
+    public void receiveMap(io.github.moosasharwaan.appliedquartermaster.network.NetworkMapPayload payload) {
+        this.map = payload;
+        this.viewVersion++;
     }
 
     public void receiveStats(NetworkStatsPayload payload) {
@@ -322,12 +379,15 @@ public class TabletMenu extends AbstractContainerMenu {
         if (!(player instanceof ServerPlayer serverPlayer)) {
             return false;
         }
-        if (id >= BUTTON_PAGE && id <= pageButton(PAGE_STATS)) {
+        if (id >= BUTTON_PAGE && id <= pageButton(PAGE_TERMINAL)) {
             page = id - BUTTON_PAGE - 2;
             lastSent = null;
             lastAutomation = null;
             lastDevices = null;
             lastStats = null;
+            lastMap = null;
+            lastTools = null;
+            lastTerminal = null;
             return true;
         }
         if (id >= BUTTON_PIN && id < BUTTON_PAGE) {
@@ -438,11 +498,53 @@ public class TabletMenu extends AbstractContainerMenu {
             if (lastStats == null || now >= nextStats) {
                 nextStats = now + 100;
                 var view = io.github.moosasharwaan.appliedquartermaster.devices.NetworkStats.build(containerId,
-                        network.grid(), statsPeriod, now);
+                        network.grid(), statsPeriod, now, TabletModules.getAlerts(getTablet()));
                 if (!io.github.moosasharwaan.appliedquartermaster.devices.NetworkStats.same(view, lastStats)) {
                     lastStats = view;
                     PacketDistributor.sendToPlayer(player, view);
                 }
+            }
+        }
+        if (page == PAGE_MAP && network.grid() != null) {
+            long now = player.level().getServer().getTickCount();
+            if (lastMap == null || now >= nextMap) {
+                nextMap = now + 100;
+                var view = io.github.moosasharwaan.appliedquartermaster.devices.NetworkMap.build(containerId, network.grid(), player);
+                if (!view.sameAs(lastMap)) {
+                    lastMap = view;
+                    PacketDistributor.sendToPlayer(player, view);
+                }
+            }
+        }
+        if (page == PAGE_TERMINAL && network.grid() != null) {
+            long now = player.level().getServer().getTickCount();
+            if (craftPlan != null && craftPlan.isDone()) {
+                try {
+                    var bad = new boolean[1];
+                    terminalMessage = TerminalService.submit(network.grid(), player, craftPlan.get(), bad);
+                    terminalBad = bad[0];
+                } catch (Exception e) {
+                    terminalMessage = net.minecraft.network.chat.Component.translatable("gui.appliedquartermaster.terminal.craft_failed");
+                    terminalBad = true;
+                }
+                craftPlan = null;
+                lastTerminal = null;
+            }
+            if (lastTerminal == null || now >= nextTerminal) {
+                // Every 2 seconds (sooner after a click): a full pass over the network's items.
+                nextTerminal = now + 40;
+                var view = TerminalService.build(containerId, network.grid(), terminalMessage, terminalBad);
+                if (!view.sameAs(lastTerminal)) {
+                    lastTerminal = view;
+                    PacketDistributor.sendToPlayer(player, view);
+                }
+            }
+        }
+        if (page == StorageKind.TOOLS.ordinal()) {
+            var view = buildTools(network.grid());
+            if (!view.sameAs(lastTools)) {
+                lastTools = view;
+                PacketDistributor.sendToPlayer(player, view);
             }
         }
         if (page == PAGE_DEVICES) {
@@ -452,6 +554,122 @@ public class TabletMenu extends AbstractContainerMenu {
                 PacketDistributor.sendToPlayer(player, view);
             }
         }
+    }
+
+    private io.github.moosasharwaan.appliedquartermaster.network.ToolsViewPayload buildTools(appeng.api.networking.IGrid grid) {
+        toolRefs.clear();
+        var items = new ArrayList<ItemStack>();
+        var away = new ArrayList<ItemStack>();
+        if (grid != null) {
+            for (var spot : ToolHoming.rackTools(grid)) {
+                toolRefs.add(spot);
+                items.add(spot.stack().copy());
+            }
+            for (var home : ToolHoming.homes(grid)) {
+                away.add(home.be().getHome(home.slot()).copy());
+            }
+        }
+        return new io.github.moosasharwaan.appliedquartermaster.network.ToolsViewPayload(containerId, items, away);
+    }
+
+    private void handleTerminalAction(ServerPlayer player, TabletActionPayload action) {
+        var grid = TabletNetwork.find(player, getTablet()).grid();
+        if (grid == null || page != PAGE_TERMINAL) {
+            return;
+        }
+        switch (action.action()) {
+            case TabletActionPayload.TERM_TAKE -> TerminalService.take(grid, player, action.expected(), Math.max(1, action.arg()));
+            case TabletActionPayload.TERM_STORE -> {
+                var carried = getCarried();
+                if (!carried.isEmpty()) {
+                    setCarried(TerminalService.store(grid, player, carried));
+                }
+            }
+            case TabletActionPayload.TERM_CRAFT -> {
+                if (craftPlan != null) {
+                    break;
+                }
+                craftPlan = TerminalService.plan(grid, player, action.expected(), Math.max(1, action.arg()));
+                if (craftPlan != null) {
+                    terminalMessage = net.minecraft.network.chat.Component.translatable(
+                            "gui.appliedquartermaster.terminal.planning", action.arg(), action.expected().getHoverName());
+                    terminalBad = false;
+                } else {
+                    terminalMessage = net.minecraft.network.chat.Component.translatable("gui.appliedquartermaster.terminal.no_pattern");
+                    terminalBad = true;
+                }
+            }
+            default -> {
+            }
+        }
+    }
+
+    /** Loadouts, Return all and taking a tool from the Loadouts view. */
+    private void handleToolsAction(ServerPlayer player, TabletActionPayload action) {
+        var tablet = getTablet();
+        var loadouts = new ArrayList<>(Loadout.read(tablet));
+        int entry = action.entry();
+        boolean valid = entry >= 0 && entry < loadouts.size();
+        var grid = TabletNetwork.find(player, tablet).grid();
+        switch (action.action()) {
+            case TabletActionPayload.LOADOUT_NEW -> {
+                if (loadouts.size() < Loadout.MAX) {
+                    String name = action.text().isBlank() ? "Loadout " + (loadouts.size() + 1) : action.text().trim();
+                    loadouts.add(Loadout.ofHotbar(name, player));
+                    Loadout.write(tablet, loadouts);
+                }
+            }
+            case TabletActionPayload.LOADOUT_SAVE -> {
+                if (valid) {
+                    loadouts.set(entry, Loadout.ofHotbar(loadouts.get(entry).name(), player));
+                    Loadout.write(tablet, loadouts);
+                }
+            }
+            case TabletActionPayload.LOADOUT_DELETE -> {
+                if (valid) {
+                    loadouts.remove(entry);
+                    Loadout.write(tablet, loadouts);
+                }
+            }
+            case TabletActionPayload.LOADOUT_RENAME -> {
+                if (valid && !action.text().isBlank()) {
+                    loadouts.set(entry, new Loadout(action.text().trim(), loadouts.get(entry).slots()));
+                    Loadout.write(tablet, loadouts);
+                }
+            }
+            case TabletActionPayload.LOADOUT_EQUIP -> {
+                if (valid && grid != null) {
+                    int missing = ToolHoming.equip(grid, player, loadouts.get(entry));
+                    player.sendOverlayMessage(missing == 0
+                            ? net.minecraft.network.chat.Component.translatable("gui.appliedquartermaster.tools.equipped", loadouts.get(entry).name())
+                            : net.minecraft.network.chat.Component.translatable("gui.appliedquartermaster.tools.equipped_missing",
+                                    loadouts.get(entry).name(), missing));
+                }
+            }
+            case TabletActionPayload.RETURN_ALL -> {
+                if (grid != null) {
+                    int returned = ToolHoming.returnAll(grid, player);
+                    player.sendOverlayMessage(net.minecraft.network.chat.Component.translatable(
+                            "gui.appliedquartermaster.tools.returned", returned));
+                }
+            }
+            case TabletActionPayload.RACK_TAKE -> {
+                if (entry >= 0 && entry < toolRefs.size()) {
+                    var spot = toolRefs.get(entry);
+                    if (spot.be().isActive() && !spot.be().isRemoved() && ItemStack.matches(spot.stack(), action.expected())) {
+                        var tool = ToolHoming.take(spot);
+                        if (!player.getInventory().add(tool) || !tool.isEmpty()) {
+                            // No room: put it straight back.
+                            spot.be().setItem(spot.slot(), tool);
+                        }
+                    }
+                }
+            }
+            default -> {
+            }
+        }
+        lastTools = null;
+        lastSent = null;
     }
 
     private DevicesViewPayload buildDevices(appeng.api.networking.IGrid grid) {
@@ -610,6 +828,25 @@ public class TabletMenu extends AbstractContainerMenu {
     // ------------------------------------------------------------------ server actions
 
     public void handleAction(ServerPlayer player, TabletActionPayload action) {
+        if (action.action() == TabletActionPayload.ALERT_TOGGLE) {
+            TabletModules.toggleAlert(getTablet(), action.arg());
+            lastStats = null;
+            ticks = refreshInterval;
+            broadcastChanges();
+            return;
+        }
+        if (action.action() == TabletActionPayload.MAP_LOCATE) {
+            var network = TabletNetwork.find(player, getTablet());
+            if (network.grid() != null && lastMap != null) {
+                var pos = new net.minecraft.core.BlockPos(lastMap.originX() + action.entry(), lastMap.originY() + action.arg(),
+                        lastMap.originZ() + Integer.parseInt(action.text().isEmpty() ? "0" : action.text()));
+                var device = io.github.moosasharwaan.appliedquartermaster.devices.NetworkMap.at(network.grid(), player, pos);
+                if (device != null) {
+                    DeviceLocator.locate(player, device);
+                }
+            }
+            return;
+        }
         if (action.action() == TabletActionPayload.STATS_PERIOD) {
             statsPeriod = Math.max(0, Math.min(2, action.arg()));
             lastStats = null;
@@ -620,6 +857,19 @@ public class TabletMenu extends AbstractContainerMenu {
         if (page == PAGE_DEVICES && action.action() >= TabletActionPayload.DEVICE_OPEN) {
             handleDevicesAction(player, action);
             ticks = refreshInterval; // show the result of a click straight away
+            broadcastChanges();
+            return;
+        }
+        if (action.action() >= TabletActionPayload.TERM_TAKE && action.action() <= TabletActionPayload.TERM_CRAFT) {
+            handleTerminalAction(player, action);
+            lastTerminal = null;
+            ticks = refreshInterval;
+            broadcastChanges();
+            return;
+        }
+        if (action.action() >= TabletActionPayload.LOADOUT_NEW && action.action() <= TabletActionPayload.RACK_TAKE) {
+            handleToolsAction(player, action);
+            ticks = refreshInterval;
             broadcastChanges();
             return;
         }
@@ -656,15 +906,14 @@ public class TabletMenu extends AbstractContainerMenu {
                 if (action.action() == TabletActionPayload.TAKE) {
                     var copy = stored.copy();
                     if (player.getInventory().add(copy) && copy.isEmpty()) {
-                        ref.be().setItem(ref.slot(), ItemStack.EMPTY);
+                        ref.be().takeKeepingHome(ref.slot());
                     } else if (copy.getCount() != stored.getCount()) {
                         ref.be().setItem(ref.slot(), copy);
                     }
                 } else if (action.action() == TabletActionPayload.PICKUP) {
                     var carried = getCarried();
                     if (carried.isEmpty()) {
-                        setCarried(stored);
-                        ref.be().setItem(ref.slot(), ItemStack.EMPTY);
+                        setCarried(ref.be().takeKeepingHome(ref.slot()));
                     } else if (carried.getCount() == 1 && kind.accepts(carried)) {
                         ref.be().setItem(ref.slot(), carried);
                         setCarried(stored);
@@ -699,6 +948,16 @@ public class TabletMenu extends AbstractContainerMenu {
             return stack;
         }
         var remaining = stack.copy();
+        // A tool with a home spot goes back there first.
+        if (remaining.getCount() == 1) {
+            for (var be : TabletNetwork.blocks(network.grid(), kind)) {
+                int home = be.homeSlotFor(remaining);
+                if (home >= 0) {
+                    be.setItem(home, remaining);
+                    return ItemStack.EMPTY;
+                }
+            }
+        }
         for (var be : TabletNetwork.blocks(network.grid(), kind)) {
             int slot;
             while (!remaining.isEmpty() && (slot = be.firstFreeSlot()) >= 0) {
@@ -755,6 +1014,17 @@ public class TabletMenu extends AbstractContainerMenu {
         var stack = slot.getItem();
         int moduleEnd = FIRST_PLAYER_SLOT;
         var kind = getPageKind();
+        if (index >= moduleEnd && page == PAGE_TERMINAL) {
+            // Wireless Terminal: shift-click from the inventory stores the stack in ME storage.
+            if (player instanceof ServerPlayer serverPlayer) {
+                var grid = TabletNetwork.find(serverPlayer, getTablet()).grid();
+                if (grid != null && !stack.is(ModItems.ME_TABLET.get())) {
+                    slot.setByPlayer(TerminalService.store(grid, serverPlayer, stack));
+                    lastTerminal = null;
+                }
+            }
+            return ItemStack.EMPTY;
+        }
         if (index >= moduleEnd && kind != null) {
             // Storage page: shift-click from the inventory stores the item on the network.
             if (player instanceof ServerPlayer serverPlayer && kind.accepts(stack)) {

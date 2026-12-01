@@ -64,6 +64,7 @@ its flat icon.
 - **Open ME Tablet key:** opens the tablet from anywhere you carry it: your hand, your inventory or a Curios slot. It
   behaves like right-click (sneak for the home screen). It has no key by default, like AE2's terminal keys: set one
   under *Options → Controls → Key Binds → Applied Quartermaster*.
+- **Quick swap tools key:** see [Tools app](#tools-app-loadouts-and-quick-swap).
 - **Esc** closes the tablet. In an AE2 terminal opened from the tablet, **Esc goes back to the tablet** instead.
 
 ### Home screen and dock
@@ -78,16 +79,17 @@ the home screen.
 
 | App | What it does |
 | --- | --- |
-| **Wireless Terminal** (one per module) | Opens that AE2 terminal inside the tablet's frame |
-| **Network** | Every device on the network, and network statistics |
+| **Wireless Terminal** (one per module) | The network's items in the tablet's own grid: take, store and craft. AE2's own terminal is one click away |
+| **Network** | Every device on the network, a 3D map of it, and network statistics |
 | **Farms** | Switch farms and their redstone plates on and off |
-| **Library**, **Armory**, **Tools** | What is stored in those blocks across the network |
-| **Settings** | Terminal modules, range upgrades and battery |
+| **Library**, **Armory** | What is stored in those blocks across the network |
+| **Tools** | Loadouts (saved hotbars you equip in one click) and the Tool Racks |
+| **Settings** | Terminal modules, range upgrades, battery and which alerts you get |
 
 Apps whose block isn't on the network yet are dimmed. **Right-click** an app (on the home screen or in the dock) to
 **pin** it: the tablet then opens straight on that app, and the app gets a purple bar. Right-click it again to unpin.
 
-Storage apps and Settings show your hotbar as **Pockets** above the dock; **Show all** opens the rest of your
+Storage apps, the Wireless Terminal and Settings show your hotbar as **Pockets** above the dock; **Show all** opens the rest of your
 inventory. Move items both ways without closing the tablet.
 
 ### Alerts
@@ -96,7 +98,10 @@ The bell counts things that need you, and clicking it lists them. Click an alert
 
 * a device with **no channel** or **no power** (farm blocks are left out: a farm being off is your choice),
 * an item that **runs out** within two hours at the last hour's rate, or has run out,
-* **energy** below 20%, and **full storage cells**.
+* **energy** below 20%, and **full storage cells**,
+* optionally, a **farm that loses its channel** (off by default).
+
+Turn each kind on or off under **Alerts** in Settings. The choice is saved on the tablet.
 
 The Network app's icon shows how many devices have a problem.
 
@@ -117,9 +122,11 @@ Open the **Settings** app (the gear).
 
 ![Settings: a Wireless Terminal module, two Wireless Boosters and the battery](docs/screenshots/tablet_modules.png)
 
-- **Module slots (4):** each terminal you put here gets its own app. The app opens the **real AE2 terminal**, with
-  everything it normally does (search, crafting, sorting), inside the tablet's frame: the **Tablet** button in its status
-  bar (or Esc) takes you back. The terminal's settings, power and crafting grid are saved back into the module.
+- **Module slots (4):** each terminal you put here gets its own app. AE2's Wireless Terminal and Wireless Crafting
+  Terminal open in the tablet's own grid (see [Wireless Terminal app](#wireless-terminal-app)); terminals from other
+  addons open their own screen. Either way the **real AE2 terminal** is there, inside the tablet's frame: the **Tablet**
+  button in its status bar (or Esc) takes you back. The terminal's settings, power and crafting grid are saved back
+  into the module.
 - **Pin:** click the small pin on a module to make its terminal the app that opens first.
 
 #### Upgrades and battery
@@ -135,6 +142,25 @@ When the tablet can't reach the network (no module, terminal not linked, or out 
 shortcut to Settings:
 
 ![Out of reach of the network](docs/screenshots/tablet_no_network.png)
+
+### Wireless Terminal app
+
+The terminal app uses the whole tablet screen: the network's items on the left, the item you picked on the right.
+
+![The Wireless Terminal app crafting two Blocks of Iron on CPU 1](docs/screenshots/tablet_terminal.png)
+
+* Items are listed most first. **Amount**, **Name** and **Mod** sort them; **Craftable** shows only items your
+  patterns can make (those that are not stored say *Craft*). The search box filters by name, or by mod when you start
+  with **@**. The header counts the item types.
+* **Click** an item to see it on the right: how many are stored and which mod it is from, **Take 1** and **Take 64**
+  (into your inventory), and, when a pattern makes it, an amount and **Craft**. The tablet works out the crafting plan
+  with AE2 and starts it on a free crafting CPU, or tells you what is missing.
+* **Shift-click** an item to take a stack, **right-click** to take one. Click the grid while holding an item, or
+  shift-click items in your Pockets, to store them.
+* **Crafting** lists your crafting CPUs: what each one is making, how far along it is and about how long is left.
+* The button at the top right opens **AE2's own terminal** for everything else (fluids, pattern access, its settings).
+
+The list shows up to 2,000 item types, most first; the rest are reached through search in AE2's terminal.
 
 ### Storage apps: Library, Armory and Tools
 
@@ -152,7 +178,8 @@ Each app shows everything stored in that kind of block across your whole network
 | **Scroll** | Scrolls the list. |
 | **Search** box | Filters by name. Right-click the box to clear it. |
 
-Only real free spots are drawn as boxes: two Armories holding 7 items show 9 empty boxes. The counter in the header
+Taking a tool with the tablet keeps its spot: the empty box is saved for it, and the tool goes back there when you store
+it (see [Tools app](#tools-app-loadouts-and-quick-swap)). Only real free spots are drawn as boxes: two Armories holding 7 items show 9 empty boxes. The counter in the header
 (`7 / 16`) shows used and total spots.
 
 **Buttons in the app bar:**
@@ -165,6 +192,29 @@ Only real free spots are drawn as boxes: two Armories holding 7 items show 9 emp
 <img src="docs/screenshots/tab_armory_medium.png" alt="Medium view" width="49%">
 <img src="docs/screenshots/tab_armory_small.png" alt="Small view" width="49%">
 </p>
+
+### Tools app: loadouts and quick swap
+
+The Tools app opens on **Loadouts**; **Rack** at the top switches to the Tool Racks' slots, like the other storage apps.
+
+![The Tools app's Loadouts view, after equipping Mining](docs/screenshots/tools_loadouts.png)
+
+* **Loadouts** are saved hotbars, kept on the tablet (up to 6). **New loadout from my hotbar** saves the hotbar you
+  have now. Click a loadout to see its slots at the bottom; right-click it to rename it.
+* **Equip** fills those hotbar slots: tools come from your ME Tool Racks and ME Armories, everything else (torches, food,
+  blocks) from ME storage, topped up to the saved amount. Whatever was in those slots goes back home first. Slots the
+  loadout leaves empty are not touched, and the tablet never moves itself. A tick marks slots that already match.
+* **Save my hotbar** replaces the loadout with your hotbar now; **Delete** removes it (no items move).
+* **On the rack** shows the tools on your Tool Racks and Armories. Click one to take it. A tool you took with the tablet
+  leaves a dashed box behind ("with you"): its spot is kept, and it goes back there when you store it.
+* **Return all** puts every tool you are carrying that has a kept spot back in it.
+
+**Quick swap.** Set a key for **Quick swap tools** under *Options → Controls → Key Binds → Applied Quartermaster*. Hold
+it, point at a tool from the racks and let go: the tool goes into your hand, and what you were holding goes home (back
+to its spot, a rack that takes it, or ME storage). Your loadouts are under the ring too. It works wherever the tablet
+reaches the network, without opening it.
+
+![Quick swap](docs/screenshots/quick_swap.png)
 
 ### Farms app
 
@@ -186,12 +236,28 @@ blocks.
 
 ![One kind's devices](docs/screenshots/tab_devices_list.png)
 
+* When some devices have a problem, a red chip in the app bar (**Show 2 problems**) lists only those; click it again
+  to show all.
+* Devices in another dimension can't be located from here: their **Copy position** button copies `x y z` to the
+  clipboard instead.
 * Click a row (or its **Locate** button) to find the device: the tablet tells you its distance and direction, and a
   beam of light rises from it for 10 seconds.
 * The sort button orders the list by position, problems first or problems last (A–Z or Z–A for kinds).
   The search box filters by name or position. **<** goes back to the kinds.
 
 ![Locating a device](docs/screenshots/devices_locate.png)
+
+### Network app: Map
+
+**Map** draws the network in 3D: every block of it in your dimension, with the blocks' own icons and cables between
+them, so you see your base's network as it is built.
+
+![The Network app's Map view](docs/screenshots/network_map.png)
+
+* **Drag** to move, **scroll** (or **-** and **+**) to zoom, **<** and **>** to turn it a quarter turn.
+* Devices without a channel or power get a red mark. Hover a block for its name, position and state; **click** it to
+  light it up in the world, like Locate.
+* Large networks show the 4,000 blocks closest to the middle (the map says how many it leaves out).
 
 ### Network app: Statistics
 
@@ -424,7 +490,9 @@ stored, and measures the time spent refreshing it. Results are logged as
 Last results: the mod's blocks cost the same as AE2's own blocks (no measurable difference, even at 4,096 blocks), and
 the plates and farm controllers cost nothing measurable. With the tablet open on a 4,100-device network, its refresh
 takes about 3 ms once a second, in any app. Statistics on a network holding all 1,876 items in the game take about 2 ms
-every 5 seconds, only while that view is open; the stock note taken every 10 minutes takes about 0.5 ms.
+every 5 seconds, only while that view is open; the stock note taken every 10 minutes takes about 0.5 ms. On that network,
+holding every item, the Wireless Terminal app averages about 2.6 ms per refresh (a full pass over the items every
+2 seconds), the Map about 2.4 ms and Tools under 1 ms.
 
 ## Credits and licence
 

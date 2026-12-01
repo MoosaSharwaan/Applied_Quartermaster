@@ -133,6 +133,12 @@ public final class SelfTestPerf {
         PHASES.add(new Phase("history timings", 20, SelfTestPerf::stockTimings, false));
         PHASES.add(new Phase("Mixed x4096 + every item, tablet open: Statistics", MEASURE_TICKS,
                 () -> openTablet(TabletMenu.PAGE_STATS), true));
+        PHASES.add(new Phase("Mixed x4096 + every item, tablet open: Wireless Terminal", MEASURE_TICKS,
+                () -> openTablet(TabletMenu.PAGE_TERMINAL), true));
+        PHASES.add(new Phase("Mixed x4096 + every item, tablet open: Map", MEASURE_TICKS,
+                () -> openTablet(TabletMenu.PAGE_MAP), true));
+        PHASES.add(new Phase("Mixed x4096 + every item, tablet open: Tools", MEASURE_TICKS,
+                () -> openTablet(io.github.moosasharwaan.appliedquartermaster.storage.StorageKind.TOOLS.ordinal()), true));
         PHASES.add(new Phase("Mixed x4096 + every item, tablet closed", MEASURE_TICKS, SelfTestPerf::closeTablet, true));
         PHASES.add(new Phase("close", 20, SelfTestPerf::closeTablet, false));
         PHASES.add(new Phase("clear", 60, SelfTestPerf::clear, false));
